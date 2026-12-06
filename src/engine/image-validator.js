@@ -1,7 +1,7 @@
 const fs = require('fs');
-const path = require('path');
 
-const IMAGE_CACHE_FILE = path.join(__dirname, '..', '..', 'image-cache.json');
+const { IMAGE_CACHE_FILE } = require('../config');
+const { safeFetch } = require('../util/safe-fetch');
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 let imageCache = {};
@@ -150,6 +150,7 @@ function selectBestProductImage(candidates, productTitle) {
     imageUrl: best.imageUrl,
     verified: best.confidence === 'Verified Product Image',
     confidence: best.confidence,
+    imageConfidence: best.confidence,
     badge: best.confidence === 'Verified Product Image' ? '🟢 Verified Product Image' : '🟡 Verified Source Image',
     source: best.source
   };
@@ -160,18 +161,14 @@ async function verifyImageReachable(url) {
   const cached = imageCache[url];
   if (cached && (Date.now() - cached.timestamp < CACHE_TTL_MS)) return cached.ok;
 
-  const ctrl = new AbortController();
-  const timer = setTimeout(function() { ctrl.abort(); }, 4000);
   try {
-    const res = await fetch(url, { method: 'HEAD', signal: ctrl.signal, headers: { 'User-Agent': 'Mozilla/5.0' } });
-    clearTimeout(timer);
-    const ct = (res.headers.get('content-type') || '').toLowerCase();
-    const ok = res.ok && ct.startsWith('image/') && !ct.includes('svg');
+    const res = await safeFetch(url, { method: 'HEAD', timeoutMs: 4000, maxRedirects: 3 });
+    const ct = String(res.headers['content-type'] || '').toLowerCase();
+    const ok = res.status >= 200 && res.status < 300 && ct.startsWith('image/') && !ct.includes('svg');
     imageCache[url] = { ok: ok, timestamp: Date.now() };
     saveImageCache();
     return ok;
   } catch (e) {
-    clearTimeout(timer);
     return false;
   }
 }

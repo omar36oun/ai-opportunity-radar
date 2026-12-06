@@ -1,26 +1,10 @@
 const express = require('express');
-const dns = require('dns').promises;
-const net = require('net');
+const { safeFetch } = require('../util/safe-fetch');
+const { sanitizeText } = require('../util/text');
 const { classifyImage, verifyImageReachable } = require('./image-validator');
 
 const router = express.Router();
 const memo = new Map();
-
-function isPrivateIp(ip) {
-  if (net.isIPv6(ip)) return ip === '::1' || ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('fe80');
-  const parts = ip.split('.').map(Number);
-  const a = parts[0], b = parts[1];
-  return a === 10 || a === 127 || a === 0 || (a === 172 && b >= 16 && b <= 31) ||
-         (a === 192 && b === 168) || (a === 169 && b === 254);
-}
-
-async function assertPublic(urlStr) {
-  const u = new URL(urlStr);
-  if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('bad protocol');
-  const res = await dns.lookup(u.hostname);
-  if (isPrivateIp(res.address)) throw new Error('private address blocked');
-  return u;
-}
 
 function extractProductMetadata(html, baseUrl, productTitle) {
   const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
@@ -91,31 +75,23 @@ function extractProductMetadata(html, baseUrl, productTitle) {
 async function enrichUrlSafe(urlStr, productTitle) {
   if (!urlStr) return { image: null, imageStatus: 'No verified image' };
   try {
-    const u = await assertPublic(urlStr);
-    const ctrl = new AbortController();
-    const t = setTimeout(function() { ctrl.abort(); }, 5000);
-    const r = await fetch(u.href, {
-      signal: ctrl.signal,
-      redirect: 'follow',
-      headers: { 'user-agent': 'Mozilla/5.0 (compatible; ProductRadar/4.3)' }
-    });
-    clearTimeout(t);
-    const html = (await r.text()).slice(0, 300000);
-    const out = extractProductMetadata(html, u.href, productTitle);
+    const r = await safeFetch(urlStr, { maxBytes: 300000, timeoutMs: 5000, maxRedirects: 4, headers: { accept: 'text/html' } });
+    const out = extractProductMetadata(r.body, r.finalUrl, productTitle);
+    out.title = out.title ? sanitizeText(out.title, 200) : null;
 
     if (out.image) {
       const ok = await verifyImageReachable(out.image);
-      if (!ok) out.image = null;
+      if (!ok) { out.image = null; out.imageStatus = 'No verified image'; }
     }
     return out;
-  } catch (e) {
-    return { image: null, imageStatus: 'No verified image', error: e.message };
+  } catch (err) {
+    return { image: null, imageStatus: 'No verified image', error: 'fetch failed' };
   }
 }
 
 router.get('/api/enrich', async function(req, res) {
-  const url = String(req.query.url || '');
-  const title = String(req.query.title || '');
+  const url = String(req.query.url || '').slice(0, 2048);
+  const title = String(req.query.title || '').slice(0, 300);
   const out = await enrichUrlSafe(url, title);
   res.json(out);
 });

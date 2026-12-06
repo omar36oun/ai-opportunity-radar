@@ -1,4 +1,3 @@
-const { selectBestCrossSourceImage } = require('./image-validator');
 const STOP_WORDS = new Set([
   'the', 'a', 'an', 'for', 'and', 'or', 'with', 'in', 'on', 'at', 'to', 'of', 'by',
   'new', 'best', 'hot', 'sale', 'portable', 'mini', 'smart', 'electric', 'usb',
@@ -172,7 +171,6 @@ function deduplicateAndResolveEntities(existingProducts, incomingSignals) {
       matched.crossSourceExplanation = cs.crossSourceExplanation;
       if (sig.imageUrl && !matched.imageUrl) {
         matched.imageUrl = sig.imageUrl;
-        matched.imageVerified = true;
       }
       if (sig.detectedPrice && !matched.detectedPrice) {
         matched.detectedPrice = sig.detectedPrice;

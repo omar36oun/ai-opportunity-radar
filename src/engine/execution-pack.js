@@ -1,11 +1,8 @@
 const express = require('express');
-const fs = require('fs');
-const path = require('path');
+const { OLLAMA_BASE_URL, OLLAMA_MODEL } = require('../config');
+const { sanitizeText } = require('../util/text');
 
 const router = express.Router();
-const CACHE_FILE = path.join(__dirname, 'sales-kit-cache.json');
-let cache = {};
-try { cache = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf8')); } catch (e) {}
 
 function validateExecutionPackSchema(pack) {
   if (!pack || typeof pack !== 'object') return false;
@@ -165,26 +162,34 @@ async function tryOllamaGeneration(opts, fallbackPack) {
   return fallbackPack;
 }
 
-router.post('/api/execution-pack', express.json({ limit: '50kb' }), async function(req, res) {
-  const body = req.body || {};
-  if (!body.name) return res.status(400).json({ error: 'name is required' });
+/** Normalise the untrusted request body into the options the generators expect. */
+function parsePackRequest(body) {
+  const b = body && typeof body === 'object' ? body : {};
+  const name = sanitizeText(b.name, 200);
+  if (!name) return null;
+  const price = Number(b.sellPrice);
+  return {
+    name: name,
+    nameAr: sanitizeText(b.nameAr, 200),
+    mode: b.mode === 'dropship' ? 'dropship' : 'local',
+    sellPrice: Number.isFinite(price) && price > 0 && price < 100000 ? price : undefined,
+    problem: sanitizeText(b.problem, 400),
+    solution: sanitizeText(b.solution, 400)
+  };
+}
 
-  const key = [body.name, body.mode || 'local', body.sellPrice || ''].join('|');
-  const fallback = buildRuleBasedExecutionPack(body);
-  const result = await tryOllamaGeneration(body, fallback);
-  cache[key] = result;
-  fs.writeFile(CACHE_FILE, JSON.stringify(cache), function() {});
-  res.json(result);
-});
-
-// Keep backwards compatibility with /api/sales-kit
-router.post('/api/sales-kit', express.json({ limit: '50kb' }), async function(req, res) {
-  const body = req.body || {};
-  if (!body.name) return res.status(400).json({ error: 'name is required' });
-  const pack = await tryOllamaGeneration(body, buildRuleBasedExecutionPack(body));
+async function handlePack(req, res) {
+  const opts = parsePackRequest(req.body);
+  if (!opts) return res.status(400).json({ error: 'name is required' });
+  const pack = await tryOllamaGeneration(opts, buildRuleBasedExecutionPack(opts));
   res.json(pack);
-});
+}
+
+router.post('/api/execution-pack', express.json({ limit: '50kb' }), handlePack);
+// Backwards-compatible alias of the original API.
+router.post('/api/sales-kit', express.json({ limit: '50kb' }), handlePack);
 
 module.exports = router;
 module.exports.buildRuleBasedExecutionPack = buildRuleBasedExecutionPack;
 module.exports.validateExecutionPackSchema = validateExecutionPackSchema;
+module.exports.parsePackRequest = parsePackRequest;
