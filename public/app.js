@@ -1,5 +1,13 @@
 var NL = String.fromCharCode(10);
 
+// All product text can originate from external feeds: escape before inserting into HTML.
+function esc(v) {
+  return String(v == null ? "" : v).replace(/[&<>"']/g, function(c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c];
+  });
+}
+
+
 var SETTINGS = {
   localShip: parseFloat(localStorage.getItem("ph_ship_local")) || 25,
   localCpa: parseFloat(localStorage.getItem("ph_cpa_local")) || 20,
@@ -9,197 +17,30 @@ var SETTINGS = {
   globalRet: parseFloat(localStorage.getItem("ph_ret_global")) || 4
 };
 
-var SEED_ITEMS = [
-  {
-    id: "prod-dehumidifier-bath",
-    title: "Compact Quiet Bathroom & Room Dehumidifier (1000ml Auto-Off)",
-    titleAr: "جهاز سحب رطوبة الحمام والغرف الصامت (مانع العفن والبخار)",
-    mode: "local",
-    season: "winter",
-    sourceCount: 3,
-    crossSourceConfidence: 96,
-    priceStatus: "Verified",
-    imageUrl: null,
-    imageVerified: false,
-    imageConfidence: "No Verified Image",
-    costUsd: "$12.00",
-    supplierCostNum: 45,
-    sellLocal: "₪169",
-    sellPriceNum: 169,
-    sellGlobal: "$49.99",
-    rating: "winner",
-    problem: "تجمع الرطوبة وبخار الماء في الحمامات والغرف بالشتاء يسبب عفن الأسقف وتقشر الدهان.",
-    solution: "جهاز صامت يسحب الرطوبة في خزان شفاف (1000 مل) مع فصل تلقائي عند الامتلاء.",
-    searchQuery: "Mini Electric Dehumidifier 1000ml Bathroom",
-    sources: [
-      { source: "Alibaba", title: "Compact 1000ml Dehumidifier Auto-Off", timestamp: "2026-10-01" },
-      { source: "AliExpress", title: "Quiet Bathroom Dehumidifier Mold Control", timestamp: "2026-10-03" },
-      { source: "Amazon", title: "Small Room Dehumidifier 1000ml Tank", timestamp: "2026-10-04" }
-    ],
-    evidence: [
-      "سعر المورد موثق ($11-$13) عبر Alibaba",
-      "ظهر في 3 مصادر مستقلة (Alibaba, AliExpress, Amazon)",
-      "الصورة: لم يتم ربط صورة عشوائية (No verified image > Wrong image)"
-    ]
-  },
-  {
-    id: "prod-faucet-heater-digital",
-    title: "3000W Instant Electric Heating Water Faucet with LED Temperature Display",
-    titleAr: "حنفية تسخين المياه الفورية بشاشة حرارة رقمية (ماء ساخن في 3 ثوانٍ)",
-    mode: "local",
-    season: "winter",
-    sourceCount: 2,
-    crossSourceConfidence: 93,
-    priceStatus: "Verified",
-    imageUrl: null,
-    imageVerified: false,
-    imageConfidence: "No Verified Image",
-    costUsd: "$9.50",
-    supplierCostNum: 35,
-    sellLocal: "₪159",
-    sellPriceNum: 159,
-    sellGlobal: "$44.99",
-    rating: "winner",
-    problem: "مياه المطبخ والمغسلة باردة جداً صباحاً في الشتاء وتشغيل البويلر يستهلك كهرباء عالية.",
-    solution: "حنفية تسخن الماء فور فتحها خلال 3 ثوانٍ مع شاشة رقمية لدرجة الحرارة.",
-    searchQuery: "Instant Electric Heating Water Faucet LED",
-    sources: [
-      { source: "Made-in-China", title: "3000W Instant Heating Tap LED", timestamp: "2026-10-02" },
-      { source: "AliExpress", title: "Electric Tankless Instant Hot Water Tap", timestamp: "2026-10-04" }
-    ],
-    evidence: [
-      "سعر المصنع موثق ($8.80-$10.20) في Made-in-China",
-      "إشارة متقاطعة في مصدرين مستقلين"
-    ]
-  },
-  {
-    id: "prod-draft-stopper",
-    title: "3-Layer Thermal Door Draft Stopper & Soundproof Seal Strip",
-    titleAr: "عازل الأبواب الثلاثي لمنع تسرب الهواء البارد والغبار وحفظ التدفئة",
-    mode: "local",
-    season: "winter",
-    sourceCount: 3,
-    crossSourceConfidence: 94,
-    priceStatus: "Verified",
-    imageUrl: null,
-    imageVerified: false,
-    imageConfidence: "No Verified Image",
-    costUsd: "$4.80 (3 قطع)",
-    supplierCostNum: 18,
-    sellLocal: "₪89 (بكج 3 قطع)",
-    sellPriceNum: 89,
-    sellGlobal: "$24.99",
-    rating: "winner",
-    problem: "تسرب الهواء البارد من تحت الأبواب يضيع دفء الصوبات ويرفع فاتورة الكهرباء.",
-    solution: "عازل سيليكون مرن يركب أسفل الباب في 10 ثوانٍ بدون مسامير.",
-    searchQuery: "3 Layer Door Draft Stopper Silicone",
-    sources: [
-      { source: "Made-in-China", title: "3-Layer Silicone Door Draft Stopper", timestamp: "2026-09-29" },
-      { source: "Amazon", title: "Thermal Door Bottom Seal Strip", timestamp: "2026-10-02" },
-      { source: "TikTok", title: "Door Draft Blocker Saves Heating", timestamp: "2026-10-04" }
-    ],
-    evidence: [
-      "مخاطر مرتجعات صفرية: سيليكون مرن بدون مقاسات ولا ينكسر",
-      "يباع كبكج 3 قطع لكل بيت"
-    ]
-  },
-  {
-    id: "prod-lint-remover-digital",
-    title: "Rechargeable 6-Blade Fabric Shaver & Sweater Defuzzer with LED Screen",
-    titleAr: "ماكينة إزالة الوبر الرقمية لتجديد الملابس الشتوية كالجديدة",
-    mode: "local",
-    season: "winter",
-    sourceCount: 1,
-    crossSourceConfidence: 82,
-    priceStatus: "Unverified",
-    imageUrl: null,
-    imageVerified: false,
-    imageConfidence: "No Verified Image",
-    costUsd: "$3.80",
-    supplierCostNum: 14,
-    sellLocal: "₪89",
-    sellPriceNum: 89,
-    sellGlobal: "$27.99",
-    rating: "maybe",
-    problem: "تكون الوبر على الملابس الصوفية والمعاطف في بداية الشتاء.",
-    solution: "ماكينة بـ 6 شفرات وشاشة رقمية تزيل الوبر في ثوانٍ.",
-    searchQuery: "6 Blade LED Fabric Shaver Lint Remover",
-    sources: [
-      { source: "Reddit", title: "6-Blade Digital Sweater Defuzzer", timestamp: "2026-10-04" }
-    ],
-    evidence: [
-      "إشارة مبكرة من مصدر واحد (Reddit) — السعر قيد التوثيق"
-    ]
-  },
-  {
-    id: "prod-xmas-smart-tree",
-    title: "Smart App-Controlled RGBIC LED Christmas Cone Tree (1.8m)",
-    titleAr: "شجرة كريسماس ضوئية ذكية تتحكم برسوماتها من الهاتف (RGBIC)",
-    mode: "dropship",
-    season: "christmas",
-    sourceCount: 3,
-    crossSourceConfidence: 97,
-    priceStatus: "Verified",
-    imageUrl: null,
-    imageVerified: false,
-    imageConfidence: "No Verified Image",
-    costUsd: "$14.00",
-    supplierCostNum: 14,
-    sellLocal: "₪219",
-    sellPriceNum: 59.99,
-    sellGlobal: "$59.99",
-    rating: "winner",
-    problem: "البحث عن ديكور كريسماس حديث وسهل التركيب والتخزين.",
-    solution: "شجرة إضاءة مخروطية ذكية تعمل عبر تطبيق الهاتف والموسيقى.",
-    searchQuery: "Smart RGBIC LED Christmas Cone Tree",
-    sources: [
-      { source: "TikTok", title: "Smart RGBIC Cone Christmas Tree", timestamp: "2026-10-02" },
-      { source: "AliExpress", title: "1.8m App Controlled LED Cone Tree", timestamp: "2026-10-03" },
-      { source: "Amazon", title: "Smart RGBIC Christmas Tree Lights", timestamp: "2026-10-04" }
-    ],
-    evidence: [
-      "ظهر في 3 مصادر مستقلة خلال آخر 48 ساعة",
-      "سعر الجملة موثق ($13-$16)"
-    ]
-  },
-  {
-    id: "prod-xmas-window-projector",
-    title: "Christmas & New Year Holographic Window Projector (12 Movies)",
-    titleAr: "بروجكتور نوافذ هولوجرام لعرض مشاهد الكريسماس المتحركة على الشبابيك",
-    mode: "dropship",
-    season: "christmas",
-    sourceCount: 2,
-    crossSourceConfidence: 93,
-    priceStatus: "Verified",
-    imageUrl: null,
-    imageVerified: false,
-    imageConfidence: "No Verified Image",
-    costUsd: "$12.00",
-    supplierCostNum: 12,
-    sellLocal: "₪169",
-    sellPriceNum: 49.99,
-    sellGlobal: "$49.99",
-    rating: "winner",
-    problem: "تزيين واجهة البيت الخارجية في البرد مكلف ومتعب.",
-    solution: "بروجكتور داخلي يعرض 12 فيلماً احتفالياً على الشباك.",
-    searchQuery: "Christmas Window Wonderland Projector",
-    sources: [
-      { source: "TikTok", title: "Window Wonderland Christmas Projector", timestamp: "2026-10-02" },
-      { source: "Reddit", title: "Holographic Holiday Window Projector", timestamp: "2026-10-04" }
-    ],
-    evidence: [
-      "فجوة قيمة عالية ($12 تكلفة مقابل $49.99 بيع)",
-      "آمن للشحن بدون مقاسات"
-    ]
-  }
-];
-
-var products = SEED_ITEMS.slice();
+var products = [];
 var currentMode = "local";
 var quickFilter = "all";
 var advFilter = { priceStatus: "all", imageStatus: "all", season: "all" };
 var currentNav = "radar";
 var savedFilter = "winner";
+
+// Cost / sell / net figures fall back to configurable default assumptions when a
+// signal carries no price data; the chip makes that visible instead of implying a measured price.
+function priceChipLabel(p) {
+  if (p.priceStatus === "Verified") return "🟢 Verified";
+  if (p.priceStatus === "Estimated") return "🟡 Estimated";
+  return "⚪ Default assumptions";
+}
+
+function priceChipHint(p) {
+  if (p.priceStatus === "Verified") return "Price detected from a source page";
+  if (p.priceStatus === "Estimated") return "Estimated price; not verified against a live listing";
+  return "No price found in the signal: cost, sell price and net use default assumptions";
+}
+
+function sampleBadge(p) {
+  return p && p.sample ? " <span class=\"pill\" style=\"font-size:10px;padding:1px 6px;cursor:default\" title=\"Illustrative sample entry: figures are not verified\">Sample</span>" : "";
+}
 
 function toast(msg) {
   var el = document.getElementById("toastBox");
@@ -327,11 +168,14 @@ function renderSettings() {
         "<label style=\"font-size:12px\">إعلان CPA ($)<input type=\"number\" class=\"input-box\" id=\"sGlbCpa\" value=\"" + SETTINGS.globalCpa + "\" /></label>" +
         "<label style=\"font-size:12px\">نسبة الراجع (%)<input type=\"number\" class=\"input-box\" id=\"sGlbRet\" value=\"" + SETTINGS.globalRet + "\" /></label>" +
       "</div>" +
+      "<label style=\"display:flex;gap:8px;align-items:center;font-size:12.5px;margin-bottom:14px\"><input type=\"checkbox\" id=\"sTranslate\"" + (localStorage.getItem("ph_autotranslate") === "1" ? " checked" : "") + " />ترجمة العناوين تلقائياً عبر Google Translate (يرسل العناوين إلى طرف ثالث)</label>" +
       "<button class=\"btn-primary\" onclick=\"saveSettings()\">حفظ الإعدادات</button>" +
     "</div>";
 }
 
 function saveSettings() {
+  var tr = document.getElementById("sTranslate");
+  if (tr) localStorage.setItem("ph_autotranslate", tr.checked ? "1" : "0");
   SETTINGS.localShip = parseFloat(document.getElementById("sLocShip").value) || 25;
   SETTINGS.localCpa = parseFloat(document.getElementById("sLocCpa").value) || 20;
   SETTINGS.localRet = parseFloat(document.getElementById("sLocRet").value) || 10;
@@ -436,7 +280,7 @@ function renderList() {
     var isLoc = p.mode === "local";
     var hasValidImg = isVerifiedSafeImageUrl(p);
     var imgHtml = hasValidImg
-      ? "<img src=\"" + p.imageUrl + "\" loading=\"lazy\" onerror=\"handleImgError(this)\" alt=\"\" />"
+      ? "<img src=\"" + esc(p.imageUrl) + "\" loading=\"lazy\" onerror=\"handleImgError(this)\" alt=\"\" />"
       : "<div class=\"no-image-placeholder\"><span class=\"box-icon\">📦</span><span class=\"no-img-text\">No verified image</span></div>";
 
     var costDisp = p.costUsd || (isLoc ? ("₪" + (p.supplierCostNum || 38)) : ("$" + (p.supplierCostNum || 12)));
@@ -447,12 +291,12 @@ function renderList() {
     return (
       "<article class=\"p-card\">" +
         "<div>" +
-          "<div class=\"p-image-wrap\" onclick=\"openDetailsSheet('" + p.id + "')\">" +
+          "<div class=\"p-image-wrap\" onclick=\"openDetailsSheet('" + esc(p.id) + "')\">" +
             imgHtml +
           "</div>" +
-          "<div class=\"p-content\" onclick=\"openDetailsSheet('" + p.id + "')\">" +
-            "<h3 class=\"p-title-ar\">" + (p.titleAr || p.title) + "</h3>" +
-            "<div class=\"p-title-en\">" + p.title + "</div>" +
+          "<div class=\"p-content\" onclick=\"openDetailsSheet('" + esc(p.id) + "')\">" +
+            "<h3 class=\"p-title-ar\">" + esc(p.titleAr || p.title) + "</h3>" +
+            "<div class=\"p-title-en\">" + esc(p.title) + "</div>" + sampleBadge(p) +
             "<div class=\"price-profit-row\">" +
               "<div class=\"pp-item\"><small>Cost</small><strong class=\"ltr\">" + costDisp + "</strong></div>" +
               "<div class=\"pp-item\"><small>Sell</small><strong class=\"ltr\">" + sellDisp + "</strong></div>" +
@@ -461,19 +305,19 @@ function renderList() {
             "<div class=\"score-sources-row\">" +
               "<span>Score: <b class=\"ltr\">" + scoreVal + "/100</b></span>" +
               "<span>Sources: <b class=\"ltr\">" + (p.sourceCount || 1) + "</b></span>" +
-              "<span>" + (p.priceStatus === "Verified" ? "🟢 Verified" : "🟡 Estimated") + "</span>" +
+              "<span title=\"" + esc(priceChipHint(p)) + "\">" + priceChipLabel(p) + "</span>" +
             "</div>" +
           "</div>" +
         "</div>" +
         "<div class=\"p-actions\">" +
           "<div class=\"rate-row\">" +
-            "<button class=\"act-btn " + (p.rating === "winner" ? "active-winner" : "") + "\" onclick=\"rateItem('" + p.id + "', 'winner', event)\">🔥 أريده</button>" +
-            "<button class=\"act-btn " + (p.rating === "maybe" ? "active-maybe" : "") + "\" onclick=\"rateItem('" + p.id + "', 'maybe', event)\">🤔 دراسة</button>" +
-            "<button class=\"act-btn " + (p.rating === "skip" ? "active-skip" : "") + "\" onclick=\"rateItem('" + p.id + "', 'skip', event)\">❌ تخطي</button>" +
+            "<button class=\"act-btn " + (p.rating === "winner" ? "active-winner" : "") + "\" onclick=\"rateItem('" + esc(p.id) + "', 'winner', event)\">🔥 أريده</button>" +
+            "<button class=\"act-btn " + (p.rating === "maybe" ? "active-maybe" : "") + "\" onclick=\"rateItem('" + esc(p.id) + "', 'maybe', event)\">🤔 دراسة</button>" +
+            "<button class=\"act-btn " + (p.rating === "skip" ? "active-skip" : "") + "\" onclick=\"rateItem('" + esc(p.id) + "', 'skip', event)\">❌ تخطي</button>" +
           "</div>" +
           "<div class=\"tool-row\">" +
-            "<button class=\"btn-outline\" onclick=\"copySummary('" + p.id + "', event)\">📋 نسخ</button>" +
-            "<button class=\"btn-primary\" onclick=\"openExecSheet('" + p.id + "', event)\">🚀 جهّز البيع</button>" +
+            "<button class=\"btn-outline\" onclick=\"copySummary('" + esc(p.id) + "', event)\">📋 نسخ</button>" +
+            "<button class=\"btn-primary\" onclick=\"openExecSheet('" + esc(p.id) + "', event)\">🚀 جهّز البيع</button>" +
           "</div>" +
         "</div>" +
       "</article>"
@@ -531,7 +375,7 @@ function openDetailsSheet(id) {
   var imgConfLabel = getImageConfidenceLabel(p);
 
   var imgBlock = hasImg
-    ? "<div class=\"p-image-wrap\" style=\"border:1px solid var(--border);border-radius:8px;margin-bottom:10px\"><img src=\"" + p.imageUrl + "\" onerror=\"handleImgError(this)\" /><span class=\"img-conf-tag\">" + imgConfLabel + "</span></div>"
+    ? "<div class=\"p-image-wrap\" style=\"border:1px solid var(--border);border-radius:8px;margin-bottom:10px\"><img src=\"" + esc(p.imageUrl) + "\" onerror=\"handleImgError(this)\" /><span class=\"img-conf-tag\">" + imgConfLabel + "</span></div>"
     : "<div class=\"p-image-wrap\" style=\"height:120px;border:1px solid var(--border);border-radius:8px;margin-bottom:10px\"><div class=\"no-image-placeholder\"><span class=\"box-icon\">📦</span><span class=\"no-img-text\">No verified image (" + imgConfLabel + ")</span></div></div>";
 
   var scoreVal = (p.sixRules && p.sixRules.overallScore) || p.crossSourceConfidence || 88;
@@ -540,22 +384,18 @@ function openDetailsSheet(id) {
   var netDisp = isLoc ? ("₪" + p.netProfitNum) : ("$" + p.netProfitNum);
 
   var sourcesList = (p.sources || []).map(function(s) {
-    return "<li><b>" + s.source + ":</b> " + s.title + " <span class=\"ltr\" style=\"color:var(--muted)\">(" + (s.timestamp || "").slice(0, 10) + ")</span></li>";
+    return "<li><b>" + esc(s.source) + ":</b> " + esc(s.title) + " <span class=\"ltr\" style=\"color:var(--muted)\">(" + esc((s.timestamp || "").slice(0, 10)) + ")</span></li>";
   }).join("");
 
-  var factors = [
-    ["1. فجوة القيمة (Value Gap)", p.costUsd ? "94/100" : "65/100"],
-    ["2. اختبار 3 ثوانٍ بلا صوت (Mute Test)", "95/100"],
-    ["3. دافع المشكلة والتوفير (Pain Driver)", "92/100"],
-    ["4. أمان الشحن والمرتجعات (Return Safety)", "95/100"],
-    ["5. قابلية البيع بالبكج (Bundle Potential)", "94/100"],
-    ["6. التوقيت والسبق (Timing Signal)", "91/100"]
-  ].map(function(r) {
-    return "<div class=\"factor-row\"><span>" + r[0] + "</span><strong class=\"ltr\">" + r[1] + "</strong></div>";
+  var factorMap = (p.sixRules && p.sixRules.factors) || {};
+  var factors = Object.keys(factorMap).map(function(k) {
+    var f = factorMap[k];
+    return "<div class=\"factor-row\" title=\"" + esc(f.explanation) + "\"><span>" + esc(f.label) + "</span><strong class=\"ltr\">" + esc(f.score) + "/100</strong></div>" +
+      "<div style=\"font-size:11.5px;color:var(--muted);margin:0 0 8px 0\">" + esc(f.explanation) + "</div>";
   }).join("");
 
   var evidenceList = (p.evidence || ["تمت مطابقة الإشارة عبر محرك المصادر"]).map(function(ev) {
-    return "<li>" + ev + "</li>";
+    return "<li>" + esc(ev) + "</li>";
   }).join("");
 
   var q = encodeURIComponent(p.searchQuery || p.title);
@@ -564,9 +404,9 @@ function openDetailsSheet(id) {
   box.innerHTML =
     "<div class=\"sheet-top\"><b>تفاصيل المنتج والأدلة</b><button class=\"close-btn\" onclick=\"closeSheet()\">✕</button></div>" +
     imgBlock +
-    "<h3 style=\"margin:0 0 4px 0;font-size:16px\">" + (p.titleAr || p.title) + "</h3>" +
-    "<div class=\"ltr\" style=\"font-size:12px;color:var(--muted);margin-bottom:10px\">" + p.title + "</div>" +
-    "<div class=\"section-block\"><h4>Opportunity Score: <span class=\"ltr\">" + scoreVal + "/100</span></h4><div style=\"font-size:12.5px;color:var(--muted)\">" + (p.problem || "") + "</div></div>" +
+    "<h3 style=\"margin:0 0 4px 0;font-size:16px\">" + esc(p.titleAr || p.title) + "</h3>" + sampleBadge(p) +
+    "<div class=\"ltr\" style=\"font-size:12px;color:var(--muted);margin-bottom:10px\">" + esc(p.title) + "</div>" +
+    "<div class=\"section-block\"><h4>Opportunity Score: <span class=\"ltr\">" + scoreVal + "/100</span></h4><div style=\"font-size:12.5px;color:var(--muted)\">" + esc(p.problem || "") + "</div></div>" +
     "<div class=\"section-block\"><h4>Profit Summary</h4>" +
       "<div class=\"price-profit-row\" style=\"margin-bottom:0\">" +
         "<div class=\"pp-item\"><small>Cost</small><strong class=\"ltr\">" + costDisp + "</strong></div>" +
@@ -585,8 +425,8 @@ function openDetailsSheet(id) {
     "<div class=\"section-block\"><h4>6 Factors</h4>" + factors + "</div>" +
     "<div class=\"section-block\"><h4>Evidence & Verification</h4><ul style=\"margin:0;padding-right:18px;font-size:12.5px\">" + evidenceList + "</ul></div>" +
     "<div style=\"display:grid;grid-template-columns:1fr 1fr;gap:8px\">" +
-      "<button class=\"btn-outline\" onclick=\"openProfitSheet('" + p.id + "')\">🧮 حاسبة الربح</button>" +
-      "<button class=\"btn-primary\" onclick=\"openExecSheet('" + p.id + "')\">🚀 جهّز البيع</button>" +
+      "<button class=\"btn-outline\" onclick=\"openProfitSheet('" + esc(p.id) + "')\">🧮 حاسبة الربح</button>" +
+      "<button class=\"btn-primary\" onclick=\"openExecSheet('" + esc(p.id) + "')\">🚀 جهّز البيع</button>" +
     "</div>";
 
   document.getElementById("sheetBackdrop").classList.add("open");
@@ -613,11 +453,11 @@ function openProfitSheet(id) {
   var box = document.getElementById("sheetBox");
   box.innerHTML =
     "<div class=\"sheet-top\"><b>🧮 حاسبة الربح والتعادل (" + cur + ")</b><button class=\"close-btn\" onclick=\"closeSheet()\">✕</button></div>" +
-    "<div style=\"font-weight:700;margin-bottom:10px\">" + (p.titleAr || p.title) + "</div>" +
+    "<div style=\"font-weight:700;margin-bottom:10px\">" + esc(p.titleAr || p.title) + "</div>" +
     "<div id=\"pOutTop\"></div>" +
     "<div style=\"display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0\" id=\"pInputs\"></div>" +
     "<div id=\"pOutBottom\"></div>" +
-    "<button class=\"btn-primary\" style=\"width:100%;margin-top:10px\" onclick=\"openExecSheet('" + p.id + "')\">🚀 جهّز البيع لهذا المنتج</button>";
+    "<button class=\"btn-primary\" style=\"width:100%;margin-top:10px\" onclick=\"openExecSheet('" + esc(p.id) + "')\">🚀 جهّز البيع لهذا المنتج</button>";
 
   var fields = [
     ["supplierCost", "تكلفة المنتج (" + cur + ")"],
@@ -716,7 +556,7 @@ function showExecTab(t) {
     window._activeCopy = txt;
     out.innerHTML =
       "<button class=\"btn-outline\" style=\"width:100%;margin-bottom:8px\" onclick=\"navigator.clipboard.writeText(window._activeCopy);toast('تم نسخ الإعلان')\">📋 نسخ الإعلان بالكامل</button>" +
-      "<div class=\"section-block\" style=\"white-space:pre-wrap;font-size:13px\">" + txt + "</div>";
+      "<div class=\"section-block\" style=\"white-space:pre-wrap;font-size:13px\">" + esc(txt) + "</div>";
   } else if (t === "video") {
     var v = (pack.video15s || []).map(function(b) {
       return "[" + b.time + "] " + b.visual + NL + "النص: " + b.onScreenText + NL + "الصوت: " + b.voice;
@@ -724,14 +564,14 @@ function showExecTab(t) {
     window._activeCopy = v;
     out.innerHTML =
       "<button class=\"btn-outline\" style=\"width:100%;margin-bottom:8px\" onclick=\"navigator.clipboard.writeText(window._activeCopy);toast('تم نسخ السيناريو')\">📋 نسخ سيناريو الفيديو</button>" +
-      "<div class=\"section-block\" style=\"white-space:pre-wrap;font-size:13px\">" + v + "</div>";
+      "<div class=\"section-block\" style=\"white-space:pre-wrap;font-size:13px\">" + esc(v) + "</div>";
   } else {
     var lp = pack.landingPage || {};
     var lpt = [lp.heroHeadline, lp.subheadline, "", "المشكلة: " + lp.problem, "الحل: " + lp.solution, "", "المميزات:", (lp.benefits || []).join(NL), "", lp.offer, lp.bundle].join(NL);
     window._activeCopy = lpt;
     out.innerHTML =
       "<button class=\"btn-outline\" style=\"width:100%;margin-bottom:8px\" onclick=\"navigator.clipboard.writeText(window._activeCopy);toast('تم نسخ صفحة الهبوط')\">📋 نسخ نصوص صفحة الهبوط</button>" +
-      "<div class=\"section-block\" style=\"white-space:pre-wrap;font-size:13px\">" + lpt + "</div>";
+      "<div class=\"section-block\" style=\"white-space:pre-wrap;font-size:13px\">" + esc(lpt) + "</div>";
   }
 }
 
@@ -739,7 +579,9 @@ function closeSheet() {
   document.getElementById("sheetBackdrop").classList.remove("open");
 }
 
+// Opt-in only: titles are sent to translate.googleapis.com when enabled in Settings.
 function autoTranslate() {
+  if (localStorage.getItem("ph_autotranslate") !== "1") return;
   products.forEach(function(p) {
     if (!p.titleAr) {
       var u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ar&dt=t&q=" + encodeURIComponent(p.title);
@@ -794,5 +636,8 @@ function init() {
     .catch(function() { renderList(); });
 }
 
-window.addEventListener("DOMContentLoaded", init);
-init();
+if (document.readyState === "loading") {
+  window.addEventListener("DOMContentLoaded", init);
+} else {
+  init();
+}
