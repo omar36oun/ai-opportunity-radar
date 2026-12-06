@@ -1,5 +1,5 @@
 node_modules/
-data/
+/data/
 hunter-db.json
 image-cache.json
 sales-kit-cache.json
