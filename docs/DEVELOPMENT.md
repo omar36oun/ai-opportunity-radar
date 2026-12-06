@@ -1,0 +1,66 @@
+# Development
+
+## Requirements
+
+- Node.js 20 or newer
+- npm
+- Optional: [Ollama](https://ollama.com) for AI-generated sales copy; Chrome/Edge + `playwright-core` to regenerate screenshots
+
+## Setup
+
+```bash
+npm install
+npm start          # http://127.0.0.1:5050
+```
+
+## Scripts
+
+| Command | What it does |
+| --- | --- |
+| `npm start` | Start the server |
+| `npm test` | Run all tests (`node --test "test/*.test.js"`) |
+| `npm run lint` | Syntax-check every `.js` file (no linter dependency) |
+
+## Tests
+
+| File | Covers |
+| --- | --- |
+| `test/engine.test.js` | normalisation, entity resolution, de-duplication, scoring, profit maths, execution-pack schema and input parsing, image validation |
+| `test/adapters.test.js` | RSS parsing and sanitising, failure isolation, caching |
+| `test/security.test.js` | public-IP classification, SSRF refusal (a local server must receive zero requests), text/URL sanitising |
+| `test/api.test.js` | every HTTP endpoint against a temp database: read-without-write, rating validation, refresh, concurrency, corrupt DB, error shape |
+
+Tests never use the network: adapters are stubbed through `createApp({ runAdapters, dbFile })`. `npm test` may create an empty `data/` directory (git-ignored) because configuration creates it on load.
+
+## Project conventions
+
+- CommonJS, no build step, no transpilation. Keep dependencies minimal – Express is the only runtime dependency.
+- Any text from outside the process is untrusted: sanitise on ingest (`util/text.js`) and escape on output (`esc()` in `public/app.js`).
+- Any URL derived from untrusted data must be fetched with `util/safe-fetch.js`, never with bare `fetch`.
+- Keep user-facing documentation in English. UI strings are currently Arabic.
+
+## Regenerating screenshots
+
+```bash
+npm install --no-save playwright-core
+npm start                                   # terminal 1
+node scripts/capture-screenshots.js         # terminal 2
+```
+
+Set `BROWSER_CHANNEL=msedge` to use Edge, and `BASE_URL` for a different address. The script drives the real UI and writes to `screenshots/`. Run a refresh first if you want live cards next to the sample entries.
+
+## Running against real sources
+
+`POST /api/refresh` (the UI button) contacts the public sources listed in [DATA_SOURCES.md](DATA_SOURCES.md). `GET /api/sources` shows the outcome of recent runs.
+
+## Useful endpoints
+
+| Method & path | Purpose |
+| --- | --- |
+| `GET /api/products` | All entities with derived fields |
+| `POST /api/refresh` | Run adapters, merge, persist |
+| `POST /api/rate` | `{ id, rating: winner\|maybe\|skip\|none }` |
+| `POST /api/profit-calc` | Profit maths |
+| `POST /api/execution-pack` | `{ name, mode, sellPrice, … }` → ad / video / landing copy |
+| `GET /api/enrich?url=` | Page metadata (SSRF-guarded) |
+| `GET /api/sources`, `GET /api/health`, `GET /api/openapi.json` | Introspection |
