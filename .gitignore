@@ -1,0 +1,11 @@
+node_modules/
+data/
+hunter-db.json
+image-cache.json
+sales-kit-cache.json
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+Thumbs.db
