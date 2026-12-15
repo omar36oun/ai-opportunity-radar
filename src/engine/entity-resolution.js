@@ -1,3 +1,7 @@
+'use strict';
+const crypto = require('crypto');
+const { familyOfSource } = require('./source-families');
+
 const STOP_WORDS = new Set([
   'the', 'a', 'an', 'for', 'and', 'or', 'with', 'in', 'on', 'at', 'to', 'of', 'by',
   'new', 'best', 'hot', 'sale', 'portable', 'mini', 'smart', 'electric', 'usb',
@@ -96,10 +100,25 @@ function areSameProductEntity(itemA, itemB) {
   return sim >= 0.5;
 }
 
+function observationTime(s) {
+  return (s && (s.observedAt || s.retrievedAt || s.timestamp)) || null;
+}
+
+/**
+ * Cross-source metrics.
+ *
+ * `sourceCount` (legacy) counts distinct adapter labels. `familyCount` counts
+ * independent source FAMILIES and is the number that may be described as
+ * corroboration: several adapters reading one index (Google News) are one family.
+ * `signalVelocity` and `crossSourceConfidence` keep their legacy formulas so the
+ * product.v1 baseline is unchanged; they are functions of source count only and
+ * do not measure speed or truth.
+ */
 function computeCrossSourceMetrics(sourcesList, firstSeenIso, lastSeenIso) {
+  const list = sourcesList || [];
   const uniqueSources = [];
   const seenNames = new Set();
-  (sourcesList || []).forEach(function(s) {
+  list.forEach(function(s) {
     const label = (s.source || s.name || 'Source').split('(')[0].trim();
     if (!seenNames.has(label)) {
       seenNames.add(label);
@@ -107,20 +126,46 @@ function computeCrossSourceMetrics(sourcesList, firstSeenIso, lastSeenIso) {
     }
   });
   const count = Math.max(1, uniqueSources.length);
-  let baseConf = count === 1 ? 64 : (count === 2 ? 82 : Math.min(98, 88 + (count - 2) * 4));
+  const families = Array.from(new Set(list.map(function(s) {
+    return s.family || familyOfSource(s.source || s.name);
+  }))).sort();
+  const familyCount = Math.max(1, families.length);
+
+  const baseConf = count === 1 ? 64 : (count === 2 ? 82 : Math.min(98, 88 + (count - 2) * 4));
   const velocity = Math.min(100, count * 28 + 15);
-  const explanationAr = count >= 3
-    ? '\u0625\u0634\u0627\u0631\u0629 \u0642\u0648\u064a\u0629 \u0645\u062a\u0642\u0627\u0637\u0639\u0629 \u2014 \u0638\u0647\u0631 \u0641\u064a ' + count + ' \u0645\u0635\u0627\u062f\u0631 \u0645\u0633\u062a\u0642\u0644\u0629 \u062e\u0644\u0627\u0644 \u0622\u062e\u0631 48 \u0633\u0627\u0639\u0629'
-    : (count === 2
-        ? '\u0625\u0634\u0627\u0631\u0629 \u0645\u062a\u0648\u0633\u0637\u0629/\u0642\u0648\u064a\u0629 \u2014 \u0638\u0647\u0631 \u0641\u064a \u0645\u0635\u062f\u0631\u064a\u0646 \u0645\u0633\u062a\u0642\u0644\u064a\u0646 \u062e\u0644\u0627\u0644 \u0622\u062e\u0631 48 \u0633\u0627\u0639\u0629'
-        : '\u0625\u0634\u0627\u0631\u0629 \u0645\u0628\u0643\u0631\u0629 \u0645\u0646 \u0645\u0635\u062f\u0631 \u0648\u0627\u062d\u062f \u2014 \u0628\u0627\u0646\u062a\u0638\u0627\u0631 \u062a\u0642\u0627\u0637\u0639 \u0645\u0635\u0627\u062f\u0631 \u0625\u0636\u0627\u0641\u064a\u0629');
+
+  // The observation window comes from real timestamps; nothing is assumed.
+  const times = list.map(function(s) { return Date.parse(observationTime(s)); })
+    .filter(function(t) { return Number.isFinite(t); })
+    .sort(function(a, b) { return a - b; });
+  const firstObservedAt = times.length ? new Date(times[0]).toISOString() : null;
+  const lastObservedAt = times.length ? new Date(times[times.length - 1]).toISOString() : null;
+  const sharedIndex = count > familyCount;
+
+  const explanationAr = 'عائلات المصادر المستقلة: ' + familyCount + ' · مرات الرصد عبر الموصّلات: ' + count +
+    (firstObservedAt ? ' · أول رصد ' + firstObservedAt.slice(0, 10) + ' · آخر رصد ' + lastObservedAt.slice(0, 10) : ' · تاريخ الرصد غير معروف') +
+    (sharedIndex ? ' · بعض الموصّلات تقرأ نفس الفهرس فلا تُعدّ مصادر مستقلة' : '');
+  const explanationEn = 'Independent source families: ' + familyCount + ' · adapter hits: ' + count +
+    (firstObservedAt ? ' · first seen ' + firstObservedAt.slice(0, 10) + ' · last seen ' + lastObservedAt.slice(0, 10) : ' · observation date unknown') +
+    (sharedIndex ? ' · some adapters read the same index, so they are not independent sources' : '');
 
   return {
     sourceCount: count,
+    familyCount: familyCount,
+    families: families,
     signalVelocity: velocity,
     crossSourceConfidence: baseConf,
-    crossSourceExplanation: explanationAr
+    crossSourceExplanation: explanationAr,
+    crossSourceExplanationEn: explanationEn,
+    firstObservedAt: firstObservedAt,
+    lastObservedAt: lastObservedAt
   };
+}
+
+/** Deterministic id for a NEW entity: the same title yields the same id on every run. */
+function stableEntityId(canonicalUrl, normalizedTitle, rawTitle) {
+  const key = normalizedTitle || String(rawTitle || '') || String(canonicalUrl || '');
+  return 'ent-' + crypto.createHash('sha1').update(key).digest('hex').slice(0, 12);
 }
 
 function deduplicateAndResolveEntities(existingProducts, incomingSignals) {
@@ -132,12 +177,17 @@ function deduplicateAndResolveEntities(existingProducts, incomingSignals) {
     if (!sig || !sig.title) return;
     const nowIso = sig.timestamp || new Date().toISOString();
     const urlInfo = canonicalizeUrl(sig.url || sig.sourceUrl);
+    const sourceLabel = sig.source || 'Public Signal';
     const sigSourceObj = {
-      source: sig.source || 'Public Signal',
+      source: sourceLabel,
+      family: sig.family || familyOfSource(sourceLabel),
+      collectorId: sig.collectorId || null,
       title: sig.title,
       url: urlInfo.canonicalUrl || sig.url || '',
       domain: urlInfo.domain,
-      timestamp: nowIso
+      timestamp: nowIso, // legacy field: when we retrieved it
+      retrievedAt: sig.retrievedAt || nowIso,
+      observedAt: sig.observedAt || null
     };
 
     let matched = null;
@@ -166,6 +216,8 @@ function deduplicateAndResolveEntities(existingProducts, incomingSignals) {
       matched.lastSeen = nowIso.slice(0, 10);
       const cs = computeCrossSourceMetrics(matched.sources, matched.firstSeen, matched.lastSeen);
       matched.sourceCount = cs.sourceCount;
+      matched.familyCount = cs.familyCount;
+      matched.families = cs.families;
       matched.signalVelocity = cs.signalVelocity;
       matched.crossSourceConfidence = cs.crossSourceConfidence;
       matched.crossSourceExplanation = cs.crossSourceExplanation;
@@ -182,7 +234,7 @@ function deduplicateAndResolveEntities(existingProducts, incomingSignals) {
       const sourcesArr = [sigSourceObj];
       const cs = computeCrossSourceMetrics(sourcesArr, nowIso, nowIso);
       list.unshift({
-        id: sig.id || ('ent-' + Date.now() + '-' + Math.floor(Math.random() * 10000)),
+        id: sig.id || stableEntityId(urlInfo.canonicalUrl, normT, sig.title),
         title: sig.title,
         titleAr: sig.titleAr || '',
         normalizedTitle: normT,
@@ -198,6 +250,8 @@ function deduplicateAndResolveEntities(existingProducts, incomingSignals) {
         lastSeen: nowIso.slice(0, 10),
         sources: sourcesArr,
         sourceCount: cs.sourceCount,
+        familyCount: cs.familyCount,
+        families: cs.families,
         signalVelocity: cs.signalVelocity,
         crossSourceConfidence: cs.crossSourceConfidence,
         crossSourceExplanation: cs.crossSourceExplanation,
@@ -234,5 +288,6 @@ module.exports = {
   computeTokenSimilarity: computeTokenSimilarity,
   areSameProductEntity: areSameProductEntity,
   computeCrossSourceMetrics: computeCrossSourceMetrics,
+  stableEntityId: stableEntityId,
   deduplicateAndResolveEntities: deduplicateAndResolveEntities
 };

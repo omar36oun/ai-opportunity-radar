@@ -237,8 +237,8 @@ function renderList() {
 
     if (quickFilter === "top" && (p.crossSourceConfidence || 0) < 90) return false;
     if (quickFilter === "profit" && (p.netProfitNum || 0) < (currentMode === "local" ? 50 : 18)) return false;
-    if (quickFilter === "early" && (p.sourceCount || 1) > 1) return false;
-    if (quickFilter === "multi" && (p.sourceCount || 1) < 2) return false;
+    if (quickFilter === "early" && (p.familyCount || 1) > 1) return false;
+    if (quickFilter === "multi" && (p.familyCount || 1) < 2) return false;
 
     if (advFilter.priceStatus !== "all") {
       if (advFilter.priceStatus === "Verified" && p.priceStatus !== "Verified") return false;
@@ -260,7 +260,7 @@ function renderList() {
 
   list.sort(function(a, b) {
     if (sortBy === "profit") return (b.netProfitNum || 0) - (a.netProfitNum || 0);
-    if (sortBy === "sources") return (b.sourceCount || 1) - (a.sourceCount || 1);
+    if (sortBy === "sources") return (b.familyCount || 1) - (a.familyCount || 1);
     if (sortBy === "newest") return String(b.lastSeen || "").localeCompare(String(a.lastSeen || ""));
     return (b.crossSourceConfidence || 0) - (a.crossSourceConfidence || 0);
   });
@@ -286,7 +286,7 @@ function renderList() {
     var costDisp = p.costUsd || (isLoc ? ("₪" + (p.supplierCostNum || 38)) : ("$" + (p.supplierCostNum || 12)));
     var sellDisp = isLoc ? ("₪" + (p.sellPriceNum || 159)) : ("$" + (p.sellPriceNum || 49.99));
     var netDisp = isLoc ? ("₪" + p.netProfitNum) : ("$" + p.netProfitNum);
-    var scoreVal = (p.sixRules && p.sixRules.overallScore) || p.crossSourceConfidence || 88;
+    var scoreVal = (p.sixRules && p.sixRules.overallScore != null) ? p.sixRules.overallScore : null;
 
     return (
       "<article class=\"p-card\">" +
@@ -303,8 +303,8 @@ function renderList() {
               "<div class=\"pp-item net\"><small>Net</small><strong class=\"ltr\">" + netDisp + "</strong></div>" +
             "</div>" +
             "<div class=\"score-sources-row\">" +
-              "<span>Score: <b class=\"ltr\">" + scoreVal + "/100</b></span>" +
-              "<span>Sources: <b class=\"ltr\">" + (p.sourceCount || 1) + "</b></span>" +
+              "<span title=\"product.v1: keyword heuristic kept for comparison. Not evidence-based and not a validated opportunity score.\">Legacy score: <b class=\"ltr\">" + (scoreVal == null ? "—" : scoreVal + "/100") + "</b></span>" +
+              "<span title=\"Independent source families. Adapter hits: " + (p.sourceCount || 1) + ". Several adapters can read the same index (all Google News searches are one family).\">Source families: <b class=\"ltr\">" + (p.familyCount || 1) + "</b></span>" +
               "<span title=\"" + esc(priceChipHint(p)) + "\">" + priceChipLabel(p) + "</span>" +
             "</div>" +
           "</div>" +
@@ -357,7 +357,7 @@ function copySummary(id, e) {
     "المنتج: " + (p.titleAr || p.title),
     "الاسم الإنجليزي: " + p.title,
     "التكلفة: " + (p.costUsd || "غير مؤكد") + " | البيع: " + (isLoc ? p.sellLocal : p.sellGlobal) + " | الصافي: " + (isLoc ? ("₪" + p.netProfitNum) : ("$" + p.netProfitNum)),
-    "عدد المصادر: " + (p.sourceCount || 1),
+    "عائلات المصادر المستقلة: " + (p.familyCount || 1) + " (مرات الرصد: " + (p.sourceCount || 1) + ")",
     "المشكلة: " + (p.problem || ""),
     "الحل: " + (p.solution || "")
   ].join(NL);
@@ -378,13 +378,13 @@ function openDetailsSheet(id) {
     ? "<div class=\"p-image-wrap\" style=\"border:1px solid var(--border);border-radius:8px;margin-bottom:10px\"><img src=\"" + esc(p.imageUrl) + "\" onerror=\"handleImgError(this)\" /><span class=\"img-conf-tag\">" + imgConfLabel + "</span></div>"
     : "<div class=\"p-image-wrap\" style=\"height:120px;border:1px solid var(--border);border-radius:8px;margin-bottom:10px\"><div class=\"no-image-placeholder\"><span class=\"box-icon\">📦</span><span class=\"no-img-text\">No verified image (" + imgConfLabel + ")</span></div></div>";
 
-  var scoreVal = (p.sixRules && p.sixRules.overallScore) || p.crossSourceConfidence || 88;
+  var scoreVal = (p.sixRules && p.sixRules.overallScore != null) ? p.sixRules.overallScore : null;
   var costDisp = p.costUsd || (isLoc ? ("₪" + (p.supplierCostNum || 38)) : ("$" + (p.supplierCostNum || 12)));
   var sellDisp = isLoc ? ("₪" + (p.sellPriceNum || 159)) : ("$" + (p.sellPriceNum || 49.99));
   var netDisp = isLoc ? ("₪" + p.netProfitNum) : ("$" + p.netProfitNum);
 
   var sourcesList = (p.sources || []).map(function(s) {
-    return "<li><b>" + esc(s.source) + ":</b> " + esc(s.title) + " <span class=\"ltr\" style=\"color:var(--muted)\">(" + esc((s.timestamp || "").slice(0, 10)) + ")</span></li>";
+    return "<li><b>" + esc(s.source) + ":</b> " + esc(s.title) + " <span class=\"ltr\" style=\"color:var(--muted)\">(" + esc((s.observedAt || s.timestamp || "").slice(0, 10)) + (s.family ? ", " + esc(s.family) : "") + ")</span></li>";
   }).join("");
 
   var factorMap = (p.sixRules && p.sixRules.factors) || {};
@@ -406,7 +406,7 @@ function openDetailsSheet(id) {
     imgBlock +
     "<h3 style=\"margin:0 0 4px 0;font-size:16px\">" + esc(p.titleAr || p.title) + "</h3>" + sampleBadge(p) +
     "<div class=\"ltr\" style=\"font-size:12px;color:var(--muted);margin-bottom:10px\">" + esc(p.title) + "</div>" +
-    "<div class=\"section-block\"><h4>Opportunity Score: <span class=\"ltr\">" + scoreVal + "/100</span></h4><div style=\"font-size:12.5px;color:var(--muted)\">" + esc(p.problem || "") + "</div></div>" +
+    "<div class=\"section-block\"><h4>Legacy heuristic score (not validated): <span class=\"ltr\">" + (scoreVal == null ? "—" : scoreVal + "/100") + "</span></h4><div style=\"font-size:12.5px;color:var(--muted)\">" + esc(p.problem || "") + "</div></div>" +
     "<div class=\"section-block\"><h4>Profit Summary</h4>" +
       "<div class=\"price-profit-row\" style=\"margin-bottom:0\">" +
         "<div class=\"pp-item\"><small>Cost</small><strong class=\"ltr\">" + costDisp + "</strong></div>" +
@@ -414,7 +414,7 @@ function openDetailsSheet(id) {
         "<div class=\"pp-item net\"><small>Net Profit</small><strong class=\"ltr\">" + netDisp + "</strong></div>" +
       "</div>" +
     "</div>" +
-    "<div class=\"section-block\"><h4>Sources (" + (p.sourceCount || 1) + ")</h4><ul style=\"margin:0;padding-right:18px;font-size:12.5px\">" + sourcesList + "</ul>" +
+    "<div class=\"section-block\"><h4>Sources (" + (p.familyCount || 1) + " independent families, " + (p.sourceCount || 1) + " adapter hits)</h4><ul style=\"margin:0;padding-right:18px;font-size:12.5px\">" + sourcesList + "</ul>" +
       "<div style=\"display:flex;gap:6px;flex-wrap:wrap;margin-top:8px\">" +
         "<a class=\"pill\" style=\"text-decoration:none\" target=\"_blank\" href=\"https://www.aliexpress.com/w/wholesale-" + q.replace(/%20/g, "-") + ".html\">AliExpress</a>" +
         "<a class=\"pill\" style=\"text-decoration:none\" target=\"_blank\" href=\"https://www.alibaba.com/trade/search?SearchText=" + q + "\">Alibaba</a>" +
@@ -422,7 +422,7 @@ function openDetailsSheet(id) {
         "<a class=\"pill\" style=\"text-decoration:none\" target=\"_blank\" href=\"https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=ALL&q=" + q + "\">Meta Ads</a>" +
       "</div>" +
     "</div>" +
-    "<div class=\"section-block\"><h4>6 Factors</h4>" + factors + "</div>" +
+    "<div class=\"section-block\"><h4>6 Factors (legacy product.v1 heuristics)</h4>" + factors + "</div>" +
     "<div class=\"section-block\"><h4>Evidence & Verification</h4><ul style=\"margin:0;padding-right:18px;font-size:12.5px\">" + evidenceList + "</ul></div>" +
     "<div style=\"display:grid;grid-template-columns:1fr 1fr;gap:8px\">" +
       "<button class=\"btn-outline\" onclick=\"openProfitSheet('" + esc(p.id) + "')\">🧮 حاسبة الربح</button>" +

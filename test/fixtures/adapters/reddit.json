@@ -1,0 +1,6 @@
+{"_note":"Synthetic. Structure follows Reddit's documented listing JSON; the live endpoint answered 403 on 2026-12-15, so it could not be recorded.",
+ "data":{"children":[
+  {"data":{"title":"A gadget that melts ice off a car windshield in seconds","stickied":false,"url":"https://example.com/p1","permalink":"/r/DidntKnowIWantedThat/comments/abc/x/","created_utc":1765800000}},
+  {"data":{"title":"Subreddit rules and posting guide","stickied":true,"url":"https://example.com/rules","permalink":"/r/x/rules/","created_utc":1765000000}},
+  {"data":{"title":"<script>alert(1)</script>Heated socks with a rechargeable battery","stickied":false,"url":"javascript:alert(1)","permalink":"/r/DidntKnowIWantedThat/comments/def/y/","created_utc":1765700000}}
+ ]}}

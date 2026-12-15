@@ -1,3 +1,22 @@
+/**
+ * product.v1 – LEGACY BASELINE. Frozen on purpose.
+ *
+ * Keyword heuristics over a headline plus source count. It substitutes
+ * mid-range numbers for missing information (e.g. 95 for "no risk words
+ * found", 60 for "no price") and matches words by substring, so it cannot
+ * tell an irrelevant headline from a product (measured: irrelevant ~77.5,
+ * relevant ~80.3 out of 100). Its numbers are kept unchanged so old results
+ * stay comparable; they are NOT validated opportunity scores.
+ * See docs/strategy/LEGACY_SCORING_DEFECTS.md and src/scoring/ for the
+ * evidence-based framework.
+ */
+const SCORER_META = Object.freeze({
+  id: 'product.v1',
+  status: 'legacy-baseline',
+  validated: false,
+  note: 'Keyword heuristic kept for comparison. Not evidence-based and not a validated opportunity score.'
+});
+
 function evaluateSixRules(product) {
   const p = product || {};
   const t = ((p.title || '') + ' ' + (p.problem || '') + ' ' + (p.solution || '')).toLowerCase();
@@ -57,11 +76,12 @@ function evaluateSixRules(product) {
   const s6 = Math.min(98, 80 + sourceCount * 5);
   const e6 = (p.criteria && p.criteria.marketTiming)
     ? p.criteria.marketTiming
-    : ('\u0631\u064f\u0635\u062f \u0641\u064a ' + sourceCount + ' \u0645\u0635\u062f\u0631 \u0628\u062a\u0627\u0631\u064a\u062e ' + (p.firstSeen || '2026-10-04'));
+    : ('\u0631\u064f\u0635\u062f \u0641\u064a ' + sourceCount + ' \u0645\u0635\u062f\u0631 \u0628\u062a\u0627\u0631\u064a\u062e ' + (p.firstSeen || 'غير معروف'));
 
   const totalScore = Math.round((s1 + s2 + s3 + s4 + s5 + s6) / 6);
 
   return {
+    scorer: SCORER_META,
     overallScore: totalScore,
     factors: {
       valueGap: { score: s1, label: '1. Perceived Value Gap (\u0641\u062c\u0648\u0629 \u0627\u0644\u0642\u064a\u0645\u0629)', explanation: e1, evidenceBacked: hasVerifiedOrEstimatedPrice },
@@ -74,4 +94,4 @@ function evaluateSixRules(product) {
   };
 }
 
-module.exports = { evaluateSixRules: evaluateSixRules };
+module.exports = { evaluateSixRules: evaluateSixRules, SCORER_META: SCORER_META };

@@ -12,6 +12,8 @@ const {
   deduplicateAndResolveEntities
 } = require('./engine/entity-resolution');
 const { evaluateSixRules } = require('./engine/scoring');
+const { familyOfSource } = require('./engine/source-families');
+const registry = require('./collectors/registry');
 const { validateImageUrl } = require('./engine/image-validator');
 const adapters = require('./adapters/index');
 const enrichRouter = require('./engine/enrich');
@@ -24,13 +26,17 @@ const RATINGS = new Set(['winner', 'maybe', 'skip', 'none']);
 /** Add derived fields (profit, cross-source metrics, six-factor score) to a stored entity. */
 function hydrateProductEntity(p) {
   const urlInfo = canonicalizeUrl(p.sourceUrl || '');
-  const sources = Array.isArray(p.sources) && p.sources.length > 0 ? p.sources : [{
+  // Stored sources written before schema v1 have no family; derive it so old data keeps working.
+  const rawSources = Array.isArray(p.sources) && p.sources.length > 0 ? p.sources : [{
     source: p.originSource || 'Seed',
     title: p.title,
     url: urlInfo.canonicalUrl,
     domain: urlInfo.domain,
     timestamp: (p.firstSeen || '2026-10-03') + 'T12:00:00Z'
   }];
+  const sources = rawSources.map(function (s) {
+    return s.family ? s : Object.assign({}, s, { family: familyOfSource(s.source || s.name) });
+  });
   const cs = computeCrossSourceMetrics(sources, p.firstSeen, p.lastSeen);
   const isLocal = (p.mode || 'local') === 'local';
   const suppCost = p.supplierCostNum || (isLocal ? 38 : 12);
@@ -56,9 +62,12 @@ function hydrateProductEntity(p) {
     domain: p.domain || urlInfo.domain,
     sources: sources,
     sourceCount: cs.sourceCount,
+    familyCount: cs.familyCount,
+    families: cs.families,
     signalVelocity: cs.signalVelocity,
     crossSourceConfidence: cs.crossSourceConfidence,
     crossSourceExplanation: cs.crossSourceExplanation,
+    crossSourceExplanationEn: cs.crossSourceExplanationEn,
     imageUrl: imageOk ? p.imageUrl : null,
     imageVerified: Boolean(imageOk && p.imageConfidence === 'Verified Product Image'),
     imageConfidence: imageOk ? (p.imageConfidence || 'Source Image') : 'No Verified Image',
@@ -122,7 +131,21 @@ function createApp(options) {
   });
 
   app.get('/api/sources', function (req, res) {
-    res.json({ adapters: adapters.listAdapterNames(), recentRuns: adapters.getAdapterLogs() });
+    res.json({
+      adapters: adapters.listAdapterNames(),
+      recentRuns: adapters.getAdapterLogs(),
+      collectors: registry.COLLECTORS.map(function (c) { return registry.describe(c); })
+    });
+  });
+
+  // Static, secret-free description of every collector: family, licence status, enabled state.
+  app.get('/api/v2/collectors', function (req, res) {
+    res.json({
+      ok: true,
+      commercialMode: process.env.RADAR_COMMERCIAL_MODE === '1',
+      note: 'commercialUse is "allowed" only after the source terms were reviewed; none are cleared yet.',
+      collectors: registry.COLLECTORS.map(function (c) { return registry.describe(c); })
+    });
   });
 
   app.get('/api/products', function (req, res) {
@@ -191,7 +214,8 @@ function createApp(options) {
         '/api/profit-calc': { post: { summary: 'Calculate unit/bundle profitability' } },
         '/api/execution-pack': { post: { summary: 'Generate ad, 15s video and landing-page copy (Ollama or rule-based fallback)' } },
         '/api/enrich': { get: { summary: 'Extract Open Graph / JSON-LD product metadata from a public URL (SSRF-guarded)' } },
-        '/api/sources': { get: { summary: 'List discovery adapters and their recent run results' } },
+        '/api/sources': { get: { summary: 'List discovery adapters, recent run results and collector metadata' } },
+        '/api/v2/collectors': { get: { summary: 'Collector registry: source family, licence and commercial-use status, enabled state' } },
         '/api/health': { get: { summary: 'Liveness check' } }
       }
     });

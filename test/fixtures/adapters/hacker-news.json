@@ -1,0 +1,6 @@
+{"_note":"Synthetic. Structure matches hn.algolia.com/api/v1/search_by_date responses observed on 2026-12-15.",
+ "hits":[
+  {"title":"Show HN: A low-power soil moisture sensor","url":"https://example.org/sensor","objectID":"101","created_at":"2026-12-14T10:00:00.000Z"},
+  {"title":"Ask HN: Which hardware kit for a home weather station?","url":null,"objectID":"102","created_at":"2026-12-13T09:00:00.000Z"},
+  {"title":null,"url":"https://example.org/x","objectID":"103","created_at":"2026-12-12T09:00:00.000Z"}
+ ]}

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic. Structure matches news.google.com/rss/search responses observed on 2026-12-15. -->
+<rss version="2.0"><channel><title>synthetic</title>
+<item><title><![CDATA[Compact heater with tip-over protection - Example Publisher]]></title><link>https://example.com/a</link><pubDate>Mon, 14 Dec 2026 08:30:00 GMT</pubDate></item>
+<item><title>Ten kitchen gadgets worth buying &lt;b&gt;this winter&lt;/b&gt; - Example News</title><link>https://example.com/b</link><pubDate>Sun, 13 Dec 2026 18:00:00 GMT</pubDate></item>
+<item><title>Short one</title><link>https://example.com/c</link><pubDate>Sun, 13 Dec 2026 12:00:00 GMT</pubDate></item>
+<item><title>Smart plug with energy monitoring goes on sale</title><link>javascript:alert(1)</link></item>
+<item><title>Fifth item that must not be returned because of the limit</title><link>https://example.com/e</link><pubDate>Sat, 12 Dec 2026 12:00:00 GMT</pubDate></item>
+</channel></rss>

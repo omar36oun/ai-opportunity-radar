@@ -574,9 +574,9 @@
       <div class="search-row">
         <input type="text" class="input-box" id="searchInput" placeholder="ابحث عن منتج (مثال: رطوبة، حنفية، كريسماس، car)..." oninput="renderList()" />
         <select class="input-box" id="sortSelect" onchange="renderList()">
-          <option value="score">الترتيب: الأعلى تقييماً</option>
+          <option value="score">الترتيب: الأعلى (مؤشر قديم)</option>
           <option value="profit">الترتيب: الأعلى ربحاً</option>
-          <option value="sources">الترتيب: الأكثر مصادر</option>
+          <option value="sources">الترتيب: الأكثر مصادر مستقلة</option>
           <option value="newest">الترتيب: الأحدث</option>
         </select>
         <button class="btn-outline" onclick="openAdvancedFilters()">فلاتر متقدمة</button>
@@ -584,10 +584,10 @@
 
       <div class="quick-pills" id="quickPills">
         <button class="pill active" onclick="setQuickFilter('all', this)">الكل</button>
-        <button class="pill" onclick="setQuickFilter('top', this)">Top Opportunities</button>
+        <button class="pill" onclick="setQuickFilter('top', this)" title="Legacy: 3 or more adapter hits. Not a validated ranking.">Top (legacy)</button>
         <button class="pill" onclick="setQuickFilter('profit', this)">High Profit</button>
         <button class="pill" onclick="setQuickFilter('early', this)">Early</button>
-        <button class="pill" onclick="setQuickFilter('multi', this)">Multi-source</button>
+        <button class="pill" onclick="setQuickFilter('multi', this)" title="At least 2 independent source families">Multi-family</button>
       </div>
     </section>
 

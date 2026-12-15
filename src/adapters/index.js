@@ -1,24 +1,48 @@
 const { sanitizeText, safeHttpUrl } = require('../util/text');
+const { safeFetch } = require('../util/safe-fetch');
+const registry = require('../collectors/registry');
+const { familyOfSource } = require('../engine/source-families');
 
 const USER_AGENT = 'ai-opportunity-radar/1.0 (+https://github.com/omar36oun/ai-opportunity-radar)';
 const adapterCache = new Map();
 const adapterLastRun = new Map();
 const adapterLogs = [];
 const CACHE_MS = 3 * 60 * 1000;
+const MAX_RESPONSE_BYTES = 400000;
 
+function toIso(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const t = typeof value === 'number' ? value : Date.parse(value);
+  return Number.isFinite(t) ? new Date(t).toISOString() : null;
+}
+
+/** A minimal Response-like object so adapters can keep using .json() / .text(). */
+function toResponse(res) {
+  return {
+    ok: res.status >= 200 && res.status < 300,
+    status: res.status,
+    text: async function() { return res.body; },
+    json: async function() { return JSON.parse(res.body); }
+  };
+}
+
+/**
+ * HTTP GET through the SSRF-safe client (public addresses only, redirects
+ * re-validated, response size and time capped), with one retry.
+ */
 async function fetchWithTimeoutAndRetry(url, options, timeoutMs, maxRetries) {
   let lastErr = null;
   const retries = maxRetries || 1;
   for (let attempt = 0; attempt <= retries; attempt++) {
-    const ctrl = new AbortController();
-    const timer = setTimeout(function() { ctrl.abort(); }, timeoutMs || 5500);
     try {
-      const res = await fetch(url, Object.assign({}, options || {}, { signal: ctrl.signal }));
-      clearTimeout(timer);
-      if (res.ok) return res;
+      const res = await safeFetch(url, {
+        headers: Object.assign({ 'user-agent': USER_AGENT }, (options && options.headers) || {}),
+        timeoutMs: timeoutMs || 5500,
+        maxBytes: MAX_RESPONSE_BYTES
+      });
+      if (res.status >= 200 && res.status < 300) return toResponse(res);
       lastErr = new Error('HTTP ' + res.status);
     } catch (e) {
-      clearTimeout(timer);
       lastErr = e;
     }
   }
@@ -34,6 +58,7 @@ function parseRssFeed(xml, sourceName, mode, season, limit) {
     const block = m[1];
     const tMatch = block.match(/<title><!\[CDATA\[([\s\S]*?)\]\]><\/title>|<title>([\s\S]*?)<\/title>/i);
     const lMatch = block.match(/<link>([\s\S]*?)<\/link>/i);
+    const dMatch = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i);
     let title = tMatch ? (tMatch[1] || tMatch[2] || '') : '';
     // Google News appends " - Publisher"; drop it.
     title = sanitizeText(title, 300).replace(/ - [^-]+$/, '').trim();
@@ -45,18 +70,34 @@ function parseRssFeed(xml, sourceName, mode, season, limit) {
         url: link,
         mode: mode,
         season: season,
-        timestamp: new Date().toISOString()
+        timestamp: new Date().toISOString(),
+        observedAt: toIso(dMatch ? dMatch[1].trim() : null)
       });
     }
   }
   return out;
 }
 
+function googleNewsAdapter(id, query, sourceName, mode, season) {
+  return {
+    id: id,
+    name: sourceName,
+    run: async function(ctx) {
+      const get = (ctx && ctx.fetch) || fetchWithTimeoutAndRetry;
+      const res = await get('https://news.google.com/rss/search?q=' + query + '&hl=en-US&gl=US&ceid=US:en', {}, 5000, 1);
+      const xml = await res.text();
+      return parseRssFeed(xml, sourceName, mode, season);
+    }
+  };
+}
+
 const ADAPTERS = [
   {
+    id: 'reddit-didntknowiwantedthat',
     name: 'Reddit Viral Gadgets',
-    run: async function() {
-      const res = await fetchWithTimeoutAndRetry('https://www.reddit.com/r/DidntKnowIWantedThat/hot.json?limit=4', {
+    run: async function(ctx) {
+      const get = (ctx && ctx.fetch) || fetchWithTimeoutAndRetry;
+      const res = await get('https://www.reddit.com/r/DidntKnowIWantedThat/hot.json?limit=4', {
         headers: { 'User-Agent': USER_AGENT }
       }, 5000, 1);
       const j = await res.json();
@@ -71,15 +112,18 @@ const ADAPTERS = [
           imageUrl: thumb,
           mode: 'local',
           season: 'winter',
-          timestamp: new Date().toISOString()
+          timestamp: new Date().toISOString(),
+          observedAt: toIso(typeof d.created_utc === 'number' ? d.created_utc * 1000 : null)
         };
       });
     }
   },
   {
+    id: 'hacker-news-search',
     name: 'Hacker News Show/Hardware',
-    run: async function() {
-      const res = await fetchWithTimeoutAndRetry('https://hn.algolia.com/api/v1/search_by_date?query=smart+gadget+OR+hardware+OR+sensor&tags=story&hitsPerPage=3', {}, 5000, 1);
+    run: async function(ctx) {
+      const get = (ctx && ctx.fetch) || fetchWithTimeoutAndRetry;
+      const res = await get('https://hn.algolia.com/api/v1/search_by_date?query=smart+gadget+OR+hardware+OR+sensor&tags=story&hitsPerPage=3', {}, 5000, 1);
       const j = await res.json();
       return (j.hits || []).filter(function(h) { return h && h.title; }).map(function(h) {
         return {
@@ -88,73 +132,66 @@ const ADAPTERS = [
           url: safeHttpUrl(h.url) || ('https://news.ycombinator.com/item?id=' + encodeURIComponent(h.objectID)),
           mode: 'dropship',
           season: 'winter',
-          timestamp: new Date().toISOString()
+          timestamp: new Date().toISOString(),
+          observedAt: toIso(h.created_at)
         };
       });
     }
   },
   {
+    id: 'google-autocomplete',
     name: 'Google Buyer-Intent Autocomplete',
-    run: async function() {
-      const res = await fetchWithTimeoutAndRetry('https://suggestqueries.google.com/complete/search?client=firefox&q=' + encodeURIComponent('best portable winter '), {}, 4500, 1);
+    run: async function(ctx) {
+      const get = (ctx && ctx.fetch) || fetchWithTimeoutAndRetry;
+      const res = await get('https://suggestqueries.google.com/complete/search?client=firefox&q=' + encodeURIComponent('best portable winter '), {}, 4500, 1);
       const j = await res.json();
       const list = (j && j[1]) || [];
       return list.slice(0, 2).map(function(s) {
+        const now = new Date().toISOString();
         return {
           title: sanitizeText(s, 200),
           source: 'Google Buyer-Intent Signal',
           url: 'https://www.aliexpress.com/w/wholesale-' + encodeURIComponent(s.replace(/\s+/g, '-')) + '.html',
           mode: 'local',
           season: 'winter',
-          timestamp: new Date().toISOString()
+          timestamp: now,
+          observedAt: now // autocomplete has no publication date: the time we asked is the only time known
         };
       });
     }
   },
-  {
-    name: 'Google News: Amazon trend headlines',
-    run: async function() {
-      const res = await fetchWithTimeoutAndRetry('https://news.google.com/rss/search?q=Amazon+Movers+OR+Best+Sellers+winter+home+gadget+heater+dehumidifier&hl=en-US&gl=US&ceid=US:en', {}, 5000, 1);
-      const xml = await res.text();
-      return parseRssFeed(xml, 'Google News: Amazon trend headlines', 'local', 'winter');
-    }
-  },
-  {
-    name: 'Google News: TikTok / gift trend headlines',
-    run: async function() {
-      const res = await fetchWithTimeoutAndRetry('https://news.google.com/rss/search?q=TikTok+Made+Me+Buy+It+Christmas+gift+gadget+2026&hl=en-US&gl=US&ceid=US:en', {}, 5000, 1);
-      const xml = await res.text();
-      return parseRssFeed(xml, 'Google News: TikTok / gift trend headlines', 'dropship', 'christmas');
-    }
-  },
-  {
-    name: 'Google News: AliExpress / Alibaba headlines',
-    run: async function() {
-      const res = await fetchWithTimeoutAndRetry('https://news.google.com/rss/search?q=AliExpress+OR+Alibaba+trending+dropshipping+winter+products&hl=en-US&gl=US&ceid=US:en', {}, 5000, 1);
-      const xml = await res.text();
-      return parseRssFeed(xml, 'Google News: AliExpress / Alibaba headlines', 'dropship', 'winter');
-    }
-  },
-  {
-    name: 'Google News: Kickstarter / smart-home headlines',
-    run: async function() {
-      const res = await fetchWithTimeoutAndRetry('https://news.google.com/rss/search?q=Kickstarter+OR+Made-in-China+smart+home+gadget+winter&hl=en-US&gl=US&ceid=US:en', {}, 5000, 1);
-      const xml = await res.text();
-      return parseRssFeed(xml, 'Google News: Kickstarter / smart-home headlines', 'local', 'winter');
-    }
-  }
+  googleNewsAdapter('google-news-amazon', 'Amazon+Movers+OR+Best+Sellers+winter+home+gadget+heater+dehumidifier',
+    'Google News: Amazon trend headlines', 'local', 'winter'),
+  googleNewsAdapter('google-news-tiktok-gifts', 'TikTok+Made+Me+Buy+It+Christmas+gift+gadget+2026',
+    'Google News: TikTok / gift trend headlines', 'dropship', 'christmas'),
+  googleNewsAdapter('google-news-aliexpress', 'AliExpress+OR+Alibaba+trending+dropshipping+winter+products',
+    'Google News: AliExpress / Alibaba headlines', 'dropship', 'winter'),
+  googleNewsAdapter('google-news-kickstarter', 'Kickstarter+OR+Made-in-China+smart+home+gadget+winter',
+    'Google News: Kickstarter / smart-home headlines', 'local', 'winter')
 ];
 
 /**
- * Run every adapter in parallel. A failing adapter never affects the others.
+ * Run every enabled adapter in parallel. A failing adapter never affects the others.
  * Results are cached per adapter for 3 minutes to stay polite to the sources.
+ * Every signal leaves here with its collector, source family and both timestamps
+ * (retrievedAt = when we fetched it, observedAt = when the source says it happened, or null).
+ *
  * @param {Array} [adapters] override the adapter list (used by tests)
+ * @param {{fetch?:Function, env?:object}} [options] injected fetch (tests) and environment
  */
-async function runAllAdaptersIsolated(adapters) {
+async function runAllAdaptersIsolated(adapters, options) {
   const list = adapters || ADAPTERS;
+  const opts = options || {};
+  const env = opts.env || process.env;
   const now = Date.now();
+  const nowIso = new Date(now).toISOString();
 
   const results = await Promise.all(list.map(async function(adapter) {
+    const meta = (adapter.id && registry.byId(adapter.id)) || registry.byAdapterName(adapter.name);
+    const policy = meta ? registry.collectorPolicy(meta, env) : { enabled: true };
+    if (!policy.enabled) {
+      return { items: [], report: { adapter: adapter.name, collectorId: meta.id, status: policy.status, reason: policy.reason, count: 0 } };
+    }
     const cached = adapterCache.get(adapter.name);
     const lastTime = adapterLastRun.get(adapter.name) || 0;
     if (cached && (now - lastTime < CACHE_MS)) {
@@ -162,13 +199,20 @@ async function runAllAdaptersIsolated(adapters) {
     }
     const startMs = Date.now();
     try {
-      const items = await adapter.run();
-      const validItems = Array.isArray(items) ? items.filter(function(i) { return i && i.title; }) : [];
+      const items = await adapter.run({ fetch: opts.fetch });
+      const validItems = (Array.isArray(items) ? items : []).filter(function(i) { return i && i.title; }).map(function(i) {
+        return Object.assign({}, i, {
+          collectorId: i.collectorId || (meta && meta.id) || adapter.id || null,
+          family: i.family || (meta && meta.family) || familyOfSource(i.source),
+          retrievedAt: i.retrievedAt || nowIso,
+          observedAt: i.observedAt || null
+        });
+      });
       adapterCache.set(adapter.name, validItems);
       adapterLastRun.set(adapter.name, now);
-      return { items: validItems, report: { adapter: adapter.name, status: 'ok', count: validItems.length, latencyMs: Date.now() - startMs } };
+      return { items: validItems, report: { adapter: adapter.name, collectorId: meta ? meta.id : null, status: 'ok', count: validItems.length, latencyMs: Date.now() - startMs } };
     } catch (err) {
-      return { items: [], report: { adapter: adapter.name, status: 'isolated_failure', error: String(err && err.message || err), latencyMs: Date.now() - startMs } };
+      return { items: [], report: { adapter: adapter.name, collectorId: meta ? meta.id : null, status: 'isolated_failure', error: String(err && err.message || err), latencyMs: Date.now() - startMs } };
     }
   }));
 
@@ -177,7 +221,7 @@ async function runAllAdaptersIsolated(adapters) {
   results.forEach(function(r) {
     allSignals.push.apply(allSignals, r.items);
     statusReport.push(r.report);
-    if (r.report.status !== 'cached') adapterLogs.unshift(r.report);
+    if (r.report.status === 'ok' || r.report.status === 'isolated_failure') adapterLogs.unshift(r.report);
   });
   if (adapterLogs.length > 50) adapterLogs.length = 50;
   return { signals: allSignals, adapterReport: statusReport };
@@ -192,6 +236,7 @@ module.exports = {
   runAllAdaptersIsolated: runAllAdaptersIsolated,
   getAdapterLogs: function() { return adapterLogs; },
   listAdapterNames: function() { return ADAPTERS.map(function(a) { return a.name; }); },
+  listAdapters: function() { return ADAPTERS; },
   parseRssFeed: parseRssFeed,
   fetchWithTimeoutAndRetry: fetchWithTimeoutAndRetry,
   resetAdapterCache: resetAdapterCache

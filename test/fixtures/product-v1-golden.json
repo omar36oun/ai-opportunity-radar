@@ -1,0 +1,862 @@
+{
+ "_note": "Recorded from product.v1 (legacy baseline) before Phase 0 changes. Numbers only; explanations may be reworded. Do not edit by hand.",
+ "recordedFrom": "543f889",
+ "cases": [
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "Stock market closes higher on Tuesday",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "Quarterly report on the history of philosophy",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "Parliament debates new budget proposal",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "Local team wins championship after overtime thriller",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "Scientists map a new species of deep sea coral",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "Central bank holds interest rates steady",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "Heavy rain expected across the northern region this weekend",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "Famous director announces retirement after final film",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "Council confirms bus timetable was scheduled for review",
+    "sourceCount": 1
+   },
+   "overallScore": 80,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 95,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "Researchers publish study on sleep and memory",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "Election results delayed by recount in two districts",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "Airline reports record passenger numbers for the quarter",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "Museum opens exhibition on ancient trade routes",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "Tech company reports earnings above analyst forecasts",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "Prime minister meets regional leaders for talks",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "Orchestra announces its autumn concert season",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "University launches new scholarship for graduate students",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "Oil prices fall as supply concerns ease",
+    "sourceCount": 1
+   },
+   "overallScore": 84,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 95,
+    "painDriver": 92,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "Festival organisers confirm headline acts for next summer",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "irrelevant",
+   "input": {
+    "title": "Court ruling clarifies tenant rights in housing disputes",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "listicles",
+   "input": {
+    "title": "10 best winter gadgets you can buy this year",
+    "sourceCount": 1
+   },
+   "overallScore": 80,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 92,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "listicles",
+   "input": {
+    "title": "Top 7 kitchen tools reviewers love",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "listicles",
+   "input": {
+    "title": "How to choose a dehumidifier for a damp bathroom",
+    "sourceCount": 1
+   },
+   "overallScore": 87,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 95,
+    "painDriver": 92,
+    "returnRisk": 95,
+    "bundlePotential": 94,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "listicles",
+   "input": {
+    "title": "The ultimate gift guide for people who have everything",
+    "sourceCount": 1
+   },
+   "overallScore": 83,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 92,
+    "returnRisk": 95,
+    "bundlePotential": 94,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "listicles",
+   "input": {
+    "title": "Best portable heaters of 2026, tested and ranked",
+    "sourceCount": 1
+   },
+   "overallScore": 83,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 95,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 94,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "listicles",
+   "input": {
+    "title": "15 TikTok finds that are actually worth your money",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "listicles",
+   "input": {
+    "title": "Our favourite smart home devices for cold weather",
+    "sourceCount": 1
+   },
+   "overallScore": 84,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 95,
+    "painDriver": 92,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "listicles",
+   "input": {
+    "title": "What to buy this Black Friday: expert picks",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "listicles",
+   "input": {
+    "title": "Amazon best sellers this week: what shoppers are buying",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "listicles",
+   "input": {
+    "title": "Are cheap LED lamps worth it? A buyer's guide",
+    "sourceCount": 1
+   },
+   "overallScore": 83,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 95,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 94,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "offCategory",
+   "input": {
+    "title": "Founders say B2B invoicing software is broken",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "offCategory",
+   "input": {
+    "title": "New open-source language model library trends on code hosting sites",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "offCategory",
+   "input": {
+    "title": "Search interest in remote work tools keeps rising",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "relevant",
+   "input": {
+    "title": "Compact quiet bathroom dehumidifier with auto shut-off",
+    "sourceCount": 1
+   },
+   "overallScore": 83,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 95,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 94,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "relevant",
+   "input": {
+    "title": "Rechargeable LED desk lamp with wireless charging base",
+    "sourceCount": 1
+   },
+   "overallScore": 83,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 95,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 94,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "relevant",
+   "input": {
+    "title": "Magnetic phone mount for car dashboards",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "relevant",
+   "input": {
+    "title": "Smart plug with energy monitoring and app control",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "relevant",
+   "input": {
+    "title": "Portable mini heater with tip-over protection",
+    "sourceCount": 1
+   },
+   "overallScore": 83,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 95,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 94,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "relevant",
+   "input": {
+    "title": "USB-C fast charger with foldable plug",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "relevant",
+   "input": {
+    "title": "Electric lint remover for sweaters and couches",
+    "sourceCount": 1
+   },
+   "overallScore": 80,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 95,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "relevant",
+   "input": {
+    "title": "Door draft stopper strip for winter insulation",
+    "sourceCount": 1
+   },
+   "overallScore": 87,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 95,
+    "painDriver": 92,
+    "returnRisk": 95,
+    "bundlePotential": 94,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "relevant",
+   "input": {
+    "title": "Instant hot water faucet with digital temperature display",
+    "sourceCount": 1
+   },
+   "overallScore": 83,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 95,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 94,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "relevant",
+   "input": {
+    "title": "Heated vest powered by a power bank",
+    "sourceCount": 1
+   },
+   "overallScore": 78,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 92,
+    "returnRisk": 78,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "relevant",
+   "input": {
+    "title": "Window defogger spray applicator tool",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "relevant",
+   "input": {
+    "title": "Foldable silicone kitchen colander set",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "relevant",
+   "input": {
+    "title": "Waterproof outdoor security camera with night vision",
+    "sourceCount": 1
+   },
+   "overallScore": 80,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 94,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "relevant",
+   "input": {
+    "title": "Under-cabinet motion sensor light strip",
+    "sourceCount": 1
+   },
+   "overallScore": 83,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 95,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 94,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "relevant",
+   "input": {
+    "title": "Pet hair grooming glove for cats and dogs",
+    "sourceCount": 1
+   },
+   "overallScore": 80,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 94,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "scenario",
+   "input": {
+    "title": "x",
+    "sourceCount": 3,
+    "priceStatus": "Estimated",
+    "costUsd": "$8"
+   },
+   "overallScore": 83,
+   "factors": {
+    "valueGap": 86,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 95
+   }
+  },
+  {
+   "set": "scenario",
+   "input": {
+    "title": "led heater dehumidifier gift lamp door",
+    "problem": "cold mold",
+    "priceStatus": "Verified",
+    "costUsd": "$8",
+    "sourceCount": 3
+   },
+   "overallScore": 94,
+   "factors": {
+    "valueGap": 94,
+    "muteTest": 95,
+    "painDriver": 92,
+    "returnRisk": 95,
+    "bundlePotential": 94,
+    "timingSignal": 95
+   }
+  },
+  {
+   "set": "scenario",
+   "input": {
+    "title": "led heater dehumidifier gift lamp door",
+    "problem": "cold mold",
+    "priceStatus": "Verified",
+    "costUsd": "$8",
+    "sourceCount": 1
+   },
+   "overallScore": 93,
+   "factors": {
+    "valueGap": 94,
+    "muteTest": 95,
+    "painDriver": 92,
+    "returnRisk": 95,
+    "bundlePotential": 94,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "scenario",
+   "input": {
+    "title": "leggings shoes",
+    "sourceCount": 1
+   },
+   "overallScore": 70,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 55,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  },
+  {
+   "set": "scenario",
+   "input": {
+    "title": "Some article",
+    "sourceCount": 1
+   },
+   "overallScore": 77,
+   "factors": {
+    "valueGap": 60,
+    "muteTest": 74,
+    "painDriver": 70,
+    "returnRisk": 95,
+    "bundlePotential": 76,
+    "timingSignal": 85
+   }
+  }
+ ]
+}

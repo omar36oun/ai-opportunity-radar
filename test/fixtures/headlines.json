@@ -1,0 +1,59 @@
+{
+  "_note": "Synthetic headlines written for tests. They imitate the shape of real feed headlines but are not copied from any source. Labels are the expected product-category judgement.",
+  "irrelevant": [
+    "Stock market closes higher on Tuesday",
+    "Quarterly report on the history of philosophy",
+    "Parliament debates new budget proposal",
+    "Local team wins championship after overtime thriller",
+    "Scientists map a new species of deep sea coral",
+    "Central bank holds interest rates steady",
+    "Heavy rain expected across the northern region this weekend",
+    "Famous director announces retirement after final film",
+    "Council confirms bus timetable was scheduled for review",
+    "Researchers publish study on sleep and memory",
+    "Election results delayed by recount in two districts",
+    "Airline reports record passenger numbers for the quarter",
+    "Museum opens exhibition on ancient trade routes",
+    "Tech company reports earnings above analyst forecasts",
+    "Prime minister meets regional leaders for talks",
+    "Orchestra announces its autumn concert season",
+    "University launches new scholarship for graduate students",
+    "Oil prices fall as supply concerns ease",
+    "Festival organisers confirm headline acts for next summer",
+    "Court ruling clarifies tenant rights in housing disputes"
+  ],
+  "listicles": [
+    "10 best winter gadgets you can buy this year",
+    "Top 7 kitchen tools reviewers love",
+    "How to choose a dehumidifier for a damp bathroom",
+    "The ultimate gift guide for people who have everything",
+    "Best portable heaters of 2026, tested and ranked",
+    "15 TikTok finds that are actually worth your money",
+    "Our favourite smart home devices for cold weather",
+    "What to buy this Black Friday: expert picks",
+    "Amazon best sellers this week: what shoppers are buying",
+    "Are cheap LED lamps worth it? A buyer's guide"
+  ],
+  "offCategory": [
+    "Founders say B2B invoicing software is broken",
+    "New open-source language model library trends on code hosting sites",
+    "Search interest in remote work tools keeps rising"
+  ],
+  "relevant": [
+    "Compact quiet bathroom dehumidifier with auto shut-off",
+    "Rechargeable LED desk lamp with wireless charging base",
+    "Magnetic phone mount for car dashboards",
+    "Smart plug with energy monitoring and app control",
+    "Portable mini heater with tip-over protection",
+    "USB-C fast charger with foldable plug",
+    "Electric lint remover for sweaters and couches",
+    "Door draft stopper strip for winter insulation",
+    "Instant hot water faucet with digital temperature display",
+    "Heated vest powered by a power bank",
+    "Window defogger spray applicator tool",
+    "Foldable silicone kitchen colander set",
+    "Waterproof outdoor security camera with night vision",
+    "Under-cabinet motion sensor light strip",
+    "Pet hair grooming glove for cats and dogs"
+  ]
+}

@@ -7,14 +7,27 @@
 
 ### Fixed
 - `npm test` failed on Node 20 because `node --test "test/*.test.js"` needs glob support that only exists from Node 21, although the project states Node 20 or later. The script is now `node --test`, which works on Node 20 and 22. The new CI run on Node 20 found this.
+- Misleading freshness claims: the cross-source text said a signal appeared "within the last 48 hours" without checking any date, and the timing explanation fell back to a hard-coded date. The observation window is now computed from real timestamps or reported as unknown.
+- The UI showed `88/100` when no score existed. It now shows `—`.
+- Several adapters reading the same index (the four Google News searches) were presented as independent sources. Independence is now counted by source family.
 
 ### Added
 - GitHub Actions workflow: `npm ci`, syntax check, the 36 tests and a start-up check of `/api/health`, on Node 20 and 22.
 - README sections on the repository history and on how the project was built.
+- **Phase 0 of the expansion plan** ([docs/strategy](docs/strategy/EXPANSION_PLAN.md)):
+  - Collector registry (`src/collectors/registry.js`) with source family, licence and commercial-use status; `GET /api/v2/collectors`; `RADAR_COMMERCIAL_MODE` isolates personal-use-only sources.
+  - `retrievedAt` and `observedAt` on every signal; `familyCount` / `families` on every entity; deterministic ids for new entities.
+  - Database schema versioning with backup-before-upgrade and reversible migrations (`scripts/migrate-db.js`). Reads never write.
+  - Adapter contract tests with synthetic fixtures, golden and characterisation tests for the legacy score, and a test-layout guard (41 new tests; the original 36 are unchanged).
+  - [Legacy scoring defects](docs/strategy/LEGACY_SCORING_DEFECTS.md), measured.
 
 ### Changed
 - README: one real CI status badge replaces four static badges; the Reddit HTTP 403 note is dated.
-- `docs/DATA_SOURCES.md`: documents that the autocomplete adapter's link is a generated AliExpress search URL.
+- `docs/DATA_SOURCES.md`: documents that the autocomplete adapter's link is a generated AliExpress search URL, source families, timestamps and licensing.
+- The six-factor score is now labelled **Legacy score (product.v1), not validated** in the UI and API; its numbers are unchanged. The "Top Opportunities" filter is now "Top (legacy)" and "Multi-source" is "Multi-family".
+- Adapters now fetch through the SSRF-safe client (size and time caps) instead of bare `fetch`.
+- The Reddit adapter is disabled by default (HTTP 403/404 when probed 2026-12-15); `RADAR_ENABLE_REDDIT=1` re-enables it.
+- Database files now carry `schemaVersion` (1). Older files are upgraded on first save, after a backup.
 
 ## 1.0.0 – 2026-12-06 – First public release
 

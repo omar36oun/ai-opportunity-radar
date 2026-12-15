@@ -18,7 +18,8 @@ npm start          # http://127.0.0.1:5050
 | Command | What it does |
 | --- | --- |
 | `npm start` | Start the server |
-| `npm test` | Run all tests (`node --test`, which finds the files in `test/` on Node 20 and later) |
+| `npm test` | Run all tests (`node --test`, which finds the files in `test/` on Node 20 and later; a glob needs Node 21+, so none is used) |
+| `node scripts/migrate-db.js <file> --to <n> [--dry-run]` | Upgrade or downgrade a database file to schema version *n*, always writing a backup first |
 | `npm run lint` | Syntax-check every `.js` file (no linter dependency) |
 
 ## Tests
@@ -29,6 +30,12 @@ npm start          # http://127.0.0.1:5050
 | `test/adapters.test.js` | RSS parsing and sanitising, failure isolation, caching |
 | `test/security.test.js` | public-IP classification, SSRF refusal (a local server must receive zero requests), text/URL sanitising |
 | `test/api.test.js` | every HTTP endpoint against a temp database: read-without-write, rating validation, refresh, concurrency, corrupt DB, error shape |
+| `test/adapters-contract.test.js` | every adapter against synthetic fixtures through an injected fetch: signal shape, sanitising, families, disabled / commercial-mode policy, failure isolation |
+| `test/families.test.js` | source families, independent counting, the honest observation window, stable ids |
+| `test/collectors.test.js` | registry completeness, licensing status, enable and commercial-mode policy |
+| `test/migrations.test.js` | schema upgrade, reversibility, backup before upgrade, reads never write |
+| `test/legacy-scoring.test.js` | golden numbers and pinned defects of the frozen `product.v1` |
+| `test/hygiene.test.js` | test directory layout (only `*.test.js` and non-JS fixtures) and a Node 20-compatible test command |
 
 Tests never use the network: adapters are stubbed through `createApp({ runAdapters, dbFile })`. `npm test` may create an empty `data/` directory (git-ignored) because configuration creates it on load.
 

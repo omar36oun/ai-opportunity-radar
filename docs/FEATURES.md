@@ -7,8 +7,8 @@ Status is based on reading the source **and** running it. "Tested" means covered
 | Feature | Evidence |
 | --- | --- |
 | Parallel discovery adapters with failure isolation and per-adapter cache | Tested (stubbed). Run live: 6 of 7 adapters returned data |
-| Entity resolution and cross-source counting | Tested |
-| Six-factor score with per-factor explanation (shown in the details sheet) | Tested; UI run |
+| Entity resolution; cross-source counting by independent **source family** (adapters that read one index count once); deterministic ids for new entities | Tested |
+| Legacy six-factor score `product.v1`, with per-factor explanations. **A keyword heuristic, labelled legacy and not validated**; it cannot separate irrelevant headlines from products ([measured](strategy/LEGACY_SCORING_DEFECTS.md)) | Tested (golden); UI run |
 | Profit calculation: net per order, break-even CPA/ROAS, 1/2/3-unit bundles (10 % / 15 % bundle discount) | Tested; UI run |
 | Local (₪, cash on delivery) and Global (dropshipping, $) modes with separate default assumptions | UI run |
 | Ratings: want / study / skip, persisted, "Saved" tab | Tested (API); UI run |

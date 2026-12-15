@@ -1,0 +1,27 @@
+{
+  "_note": "Synthetic legacy (schema v0) database: no schemaVersion, sources without family or separate timestamps. Same shape as files written by release 1.0.0.",
+  "lastUpdated": "2026-12-06T17:37:00.000Z",
+  "products": [
+    {
+      "id": "ent-legacy-1", "title": "Compact heater with tip-over protection", "mode": "local", "season": "winter",
+      "rating": "winner", "originSource": "Google News: Amazon trend headlines", "sourceUrl": "https://example.com/heater",
+      "firstSeen": "2026-12-06", "lastSeen": "2026-12-06",
+      "sources": [
+        { "source": "Google News: Amazon trend headlines", "title": "Compact heater with tip-over protection", "url": "https://example.com/heater", "domain": "example.com", "timestamp": "2026-12-06T17:30:00.000Z" },
+        { "source": "Google News: Kickstarter / smart-home headlines", "title": "Compact heater with tip-over protection", "url": "https://example.com/heater", "domain": "example.com", "timestamp": "2026-12-06T17:30:01.000Z" }
+      ]
+    },
+    {
+      "id": "ent-legacy-2", "title": "Smart plug with energy monitoring", "mode": "dropship", "season": "winter",
+      "rating": "none", "originSource": "Hacker News Hardware Signal", "sourceUrl": "https://example.org/plug",
+      "firstSeen": "2026-12-05", "lastSeen": "2026-12-06",
+      "sources": [
+        { "source": "Hacker News Hardware Signal", "title": "Smart plug with energy monitoring", "url": "https://example.org/plug", "domain": "example.org", "timestamp": "2026-12-06T17:30:00.000Z" }
+      ]
+    },
+    {
+      "id": "prod-sample-1", "title": "Illustrative sample entry", "mode": "local", "season": "winter",
+      "rating": "maybe", "originSource": "Sample data (illustrative)", "sample": true
+    }
+  ]
+}
