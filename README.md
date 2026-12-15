@@ -166,7 +166,7 @@ The first commit imports the original *AI Product Hunter Radar* source unmodifie
 
 ## How it was built
 
-This is my project: I started it and decided what it should do. I used Claude Code, an AI coding assistant, for the release audit and for the security fixes, tests and documentation in this repository. I am responsible for the project, but I did not write every line myself.
+The release audit, security fixes, automated tests and documentation in this repository were done with Claude Code, an AI coding assistant. The original *AI Product Hunter Radar* source is imported unmodified as the first commit. I own and maintain the project and I am responsible for it, but I did not write every line of this repository myself.
 
 ## Contributing
 
