@@ -9,6 +9,14 @@ src/
   app.js                  createApp(): routes, validation, hydration of entities
   adapters/index.js       7 discovery adapters + isolated, cached, parallel runner (via the SSRF-safe client)
   collectors/registry.js  per-source metadata: family, licence / commercial-use status, enabled state
+  scoring/                evidence-based framework (Phase 1); see docs/SCORING.md
+    evidence.js           evidence records: classes, provenance, validation, freshness, de-duplication
+    relevance.js          category-aware relevance gate (whole-word lexicon, articles, off-category)
+    derive.js             builds evidence from a stored entity on every read (never persisted)
+    framework.js          generic evaluator: null dimensions, coverage, confidence, status, rankScore
+    registry.js           one active scorer per opportunity category; assess(entity, now)
+    scorers/product-v1.js legacy wrapper (registry entry only)
+    scorers/product-v2.js first evidence-based product scorer (weights, thresholds, statuses)
   engine/
     entity-resolution.js  title normalisation, similarity, de-duplication, cross-source metrics, stable ids
     source-families.js    maps a source label to its independence family
@@ -22,9 +30,9 @@ src/
   util/safe-fetch.js      SSRF-safe HTTP client
   util/text.js            sanitizeText / safeHttpUrl for untrusted external text
 shared/profit-calc.js     profit maths, used by the server AND served to the browser at /shared/
-public/                   index.html (RTL UI shell + CSS) and app.js (all UI logic)
+public/                   index.html (RTL UI shell + CSS), app.js (UI logic), i18n.js (ar/en dictionary scaffold)
 test/                     node:test suites
-scripts/                  start.bat, check-syntax.js, capture-screenshots.js
+scripts/                  start.bat, check-syntax.js, capture-screenshots.js, migrate-db.js, score-report.js
 ```
 
 ## Data flow
@@ -53,6 +61,8 @@ Titles are lower-cased, stripped of punctuation, mapped through a small synonym 
 
 `scoring.js` is **`product.v1`, a frozen legacy baseline**: six keyword and source-count heuristics, each 0–100, with the overall score their rounded mean. It substitutes mid-range numbers for missing data and cannot tell irrelevant text from a product (measured in [strategy/LEGACY_SCORING_DEFECTS.md](strategy/LEGACY_SCORING_DEFECTS.md)). It is labelled `legacy-baseline`, `validated: false` everywhere it is shown.
 
+The evidence-based path lives in `src/scoring/` and is described in [SCORING.md](SCORING.md). In short: each stored entity is turned into evidence records on every read (observations, inferences, assumptions, each with provenance and timestamps); a relevance gate runs first; `product.v2` scores only the dimensions that have evidence and leaves the rest unknown; `status`, `coverage`, `confidence` and `rankScore` follow from that. The result is attached to API responses as `assessment`; it is **never written to the database**. A registry keeps one active scorer per opportunity category, and a category with no scorer is reported as unsupported instead of being scored with a borrowed methodology.
+
 ## Security design
 
 | Concern | Mitigation |
@@ -65,4 +75,4 @@ Titles are lower-cased, stripped of punctuation, mapped through a small synonym 
 
 ## Browser UI
 
-`public/app.js` is a plain-script SPA: global state (`products`, filters, mode), template-string rendering into `#productsGrid`, and bottom-sheet dialogs for details, profit and execution pack. The code is functional but monolithic; splitting it into modules is a reasonable future refactor.
+`public/app.js` is a plain-script SPA: global state (`products`, filters, mode), template-string rendering into `#productsGrid`, and bottom-sheet dialogs for details, profit and execution pack. The code is functional but monolithic; splitting it into modules is a reasonable future refactor. Cards show an evidence status chip; the details sheet shows the assessment (dimensions with unknowns spelled out, what to verify next) and loads the evidence list from `/api/v2/opportunities/:id`. `i18n.js` holds the Arabic and English dictionaries for the newer text (Arabic and RTL remain the default; older strings are still written in place and migrate gradually).

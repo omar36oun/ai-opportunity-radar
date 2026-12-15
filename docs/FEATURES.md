@@ -9,6 +9,9 @@ Status is based on reading the source **and** running it. "Tested" means covered
 | Parallel discovery adapters with failure isolation and per-adapter cache | Tested (stubbed). Run live: 6 of 7 adapters returned data |
 | Entity resolution; cross-source counting by independent **source family** (adapters that read one index count once); deterministic ids for new entities | Tested |
 | Legacy six-factor score `product.v1`, with per-factor explanations. **A keyword heuristic, labelled legacy and not validated**; it cannot separate irrelevant headlines from products ([measured](strategy/LEGACY_SCORING_DEFECTS.md)) | Tested (golden); UI run |
+| Evidence-based assessment `product.v2` (relevance gate, coverage, confidence, status, "what to verify next"); unknown values stay unknown; **not a validation of commercial viability** ([SCORING.md](SCORING.md)) | Tested (140-test suite incl. properties P1 to P7); UI run |
+| Evidence list per item (class, source family, observed and retrieved times, limitations) and a Settings view of collectors with licence status ("personal use only") and scoring methodologies | Tested (API, escaping); UI run |
+| Arabic/RTL default with an English dictionary scaffold (`public/i18n.js`) covering the evidence and settings text | Tested (key parity); UI run |
 | Profit calculation: net per order, break-even CPA/ROAS, 1/2/3-unit bundles (10 % / 15 % bundle discount) | Tested; UI run |
 | Local (₪, cash on delivery) and Global (dropshipping, $) modes with separate default assumptions | UI run |
 | Ratings: want / study / skip, persisted, "Saved" tab | Tested (API); UI run |

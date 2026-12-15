@@ -14,6 +14,7 @@ const {
 const { evaluateSixRules } = require('./engine/scoring');
 const { familyOfSource } = require('./engine/source-families');
 const registry = require('./collectors/registry');
+const scoring = require('./scoring/registry');
 const { validateImageUrl } = require('./engine/image-validator');
 const adapters = require('./adapters/index');
 const enrichRouter = require('./engine/enrich');
@@ -96,6 +97,18 @@ function createApp(options) {
   const opts = options || {};
   const dbFile = opts.dbFile || DB_FILE;
   const runAdapters = opts.runAdapters || adapters.runAllAdaptersIsolated;
+  const nowFn = opts.now || Date.now;
+
+  /**
+   * Attach the evidence-based assessment to a copy of a stored entity. The assessment is
+   * derived on every read (freshness depends on "now") and is never written to the database.
+   * @param {boolean} [withEvidence] include the full evidence records
+   */
+  function present(p, withEvidence) {
+    const assessment = scoring.assess(p, nowFn());
+    if (!withEvidence) delete assessment.evidence;
+    return Object.assign({}, p, { assessment: assessment });
+  }
 
   function loadDb() {
     const rawProducts = readRaw(dbFile);
@@ -150,7 +163,50 @@ function createApp(options) {
 
   app.get('/api/products', function (req, res) {
     const db = loadDb();
-    res.json({ lastUpdated: new Date().toISOString(), products: db.products });
+    res.json({ lastUpdated: new Date().toISOString(), products: db.products.map(function (p) { return present(p, false); }) });
+  });
+
+  // Evidence-based view. Rankable statuses first (by rankScore), then the rest; nothing is hidden.
+  app.get('/api/v2/opportunities', function (req, res) {
+    const db = loadDb();
+    const status = typeof req.query.status === 'string' ? req.query.status : null;
+    const category = typeof req.query.category === 'string' ? req.query.category : null;
+    let rows = db.products.map(function (p) {
+      const a = scoring.assess(p, nowFn());
+      delete a.evidence;
+      return { id: p.id, title: p.title, category: a.category, assessment: a, legacy: { id: 'product.v1', score: p.sixRules && p.sixRules.overallScore, validated: false } };
+    });
+    if (status) rows = rows.filter(function (r) { return r.assessment.status === status; });
+    if (category) rows = rows.filter(function (r) { return r.category === category; });
+    rows.sort(function (a, b) {
+      const x = a.assessment.rankScore === null ? -1 : a.assessment.rankScore;
+      const y = b.assessment.rankScore === null ? -1 : b.assessment.rankScore;
+      return y - x || (a.id < b.id ? -1 : 1);
+    });
+    res.json({
+      ok: true,
+      note: 'Statuses are evidence levels, not verdicts. "corroborated" means independent sources agree; none of them is a validated commercial opportunity.',
+      count: rows.length,
+      opportunities: rows
+    });
+  });
+
+  app.get('/api/v2/opportunities/:id', function (req, res) {
+    const id = String(req.params.id || '');
+    if (id.length === 0 || id.length > 120) return res.status(400).json({ ok: false, error: 'invalid id' });
+    const item = loadDb().products.find(function (p) { return p.id === id; });
+    if (!item) return res.status(404).json({ ok: false, error: 'Opportunity not found' });
+    res.json({
+      ok: true,
+      id: item.id,
+      title: item.title,
+      assessment: scoring.assess(item, nowFn()),
+      legacy: { scorer: item.sixRules && item.sixRules.scorer, overallScore: item.sixRules && item.sixRules.overallScore, note: 'Legacy keyword heuristic, kept for comparison. Not validated.' }
+    });
+  });
+
+  app.get('/api/v2/scorers', function (req, res) {
+    res.json({ ok: true, categories: scoring.CATEGORIES, scorers: scoring.list() });
   });
 
   app.post('/api/profit-calc', function (req, res) {
@@ -170,7 +226,7 @@ function createApp(options) {
     if (!item) return res.status(404).json({ ok: false, error: 'Product not found' });
     item.rating = body.rating;
     writeAtomic(dbFile, db);
-    res.json({ ok: true, product: item });
+    res.json({ ok: true, product: present(item, false) });
   });
 
   let refreshInFlight = null;
@@ -188,7 +244,7 @@ function createApp(options) {
       merged: resolved.mergedCount,
       total: db.products.length,
       adapterReport: adapterReport,
-      products: db.products
+      products: db.products.map(function (p) { return present(p, false); })
     };
   }
 
@@ -215,6 +271,9 @@ function createApp(options) {
         '/api/execution-pack': { post: { summary: 'Generate ad, 15s video and landing-page copy (Ollama or rule-based fallback)' } },
         '/api/enrich': { get: { summary: 'Extract Open Graph / JSON-LD product metadata from a public URL (SSRF-guarded)' } },
         '/api/sources': { get: { summary: 'List discovery adapters, recent run results and collector metadata' } },
+        '/api/v2/opportunities': { get: { summary: 'Evidence-based assessments (status, coverage, confidence, rankScore). Query: status, category' } },
+        '/api/v2/opportunities/{id}': { get: { summary: 'One assessment with every evidence record and the legacy score for comparison' } },
+        '/api/v2/scorers': { get: { summary: 'Registered scoring methodologies (legacy product.v1 and product.v2) and their weights' } },
         '/api/v2/collectors': { get: { summary: 'Collector registry: source family, licence and commercial-use status, enabled state' } },
         '/api/health': { get: { summary: 'Liveness check' } }
       }

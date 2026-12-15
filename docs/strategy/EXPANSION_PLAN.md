@@ -91,7 +91,7 @@ Primary user: a solo founder, dropshipper or researcher working in Arabic or Eng
 | **Question answered** | "Is there demand and margin worth testing?" | "What is gaining real adoption, and where is the gap?" | "Is it growing, durable, and relevant to my region?" | "Is a real, unmet, reachable problem visible?" |
 | **Evidence available free** | Search demand, discussion, recall risk. Margin is mostly assumption | Downloads, stars, trending, launches, discussion, issues | Pageviews with history, trending searches, mentions | Complaints, unanswered questions, app reviews, high-reaction issues. Monetisation is not observable |
 | **Honesty ceiling** | Cannot see sales or supplier prices | Cannot see revenue or funding | Interest ≠ purchase intent | Cannot validate demand; produces **leads** and a validation checklist |
-| **Scorer** | `product.v1` (frozen), `product.v2` (new, Phase 5) | `tech.v1` | `trend.v1` | `business.v1` |
+| **Scorer** | `product.v1` (frozen), `product.v2` (Phase 1, evidence-based), `product.v3` (Phase 5) | `tech.v1` | `trend.v1` | `business.v1` |
 | **First delivered** | Exists | Phase 2 | Phase 3 | Phase 4 |
 
 Cross-links (Phase 5): a trend topic can point to related products and tools; a tool can point to the business problems it appears to address.
@@ -112,7 +112,7 @@ snapshots    append-only metric history (time series)
     ▼
 evidence ledger   Evidence[] attached to each Opportunity, each with class, source, date
     ▼
-scorers      registry: product.v1 | product.v2 | tech.v1 | trend.v1 | business.v1
+scorers      registry: product.v1 | product.v2 | product.v3 | tech.v1 | trend.v1 | business.v1
     ▼
 API /api/v2  →  UI (category tabs, evidence drawer, confidence badges)
 ```
@@ -216,7 +216,9 @@ These constants are **proposals to calibrate in Phase 1**, then frozen per score
 
 **`product.v1`** – unchanged six factors; wrapped so output is identical (golden-tested). Its confidence is computed *beside* it, and its profit inputs gain evidence classes.
 
-**`product.v2`** (Phase 5) – Demand 0.25 (autocomplete presence, trending, pageviews); Margin 0.20 (null unless price/cost verified or user-entered); Saturation 0.15 (usually null); Return/safety risk 0.15 (recall matches, category rules); Visual demonstrability 0.10 (inference); Timing/seasonality 0.10; Bundle 0.05.
+**`product.v2`** (shipped in Phase 1) – relevance 0.20, breadth 0.20, freshness 0.10, problem driver 0.10, visual 0.05, return risk 0.05, demand 0.15 and margin 0.15 (the last two are unknown until a collector exists). See [SCORING.md](../SCORING.md).
+
+**`product.v3`** (Phase 5; renamed from "product.v2" in the first draft of this plan) – Demand 0.25 (autocomplete presence, trending, pageviews); Margin 0.20 (null unless price/cost verified or user-entered); Saturation 0.15 (usually null); Return/safety risk 0.15 (recall matches, category rules); Visual demonstrability 0.10 (inference); Timing/seasonality 0.10; Bundle 0.05.
 
 **`tech.v1`** – Momentum 0.30 (download, trending-score or star change over 7/28 days); Adoption 0.20 (cohort-relative percentile, stated as relative); Builder activity 0.15 (fact: recency of push/release); Discussion 0.15 (HN, Lobsters, Dev.to across families); Gap 0.20 (open high-reaction issues, few alternatives; often null). **No monetisation dimension** – no reliable free source, so it is shown as "unknown".
 
@@ -309,6 +311,16 @@ Acceptance:
 - **V:** details sheet shows a class label next to every number; RTL screenshot reviewed.
 - **M:** constants calibrated on fixtures and recorded in SCORING.md.
 
+#### Phase 1 – as implemented (2026-12-15)
+
+Delivered: evidence records, relevance gate, framework, `product.v2`, registry, `assessment` and `/api/v2/*`, UI evidence panel and chips, i18n scaffold, `docs/SCORING.md`, P1 to P7 tests. Deviations from the plan above, on purpose:
+- **No schema v2.** Evidence is derived on every read from the stored sources, so nothing new is persisted and no migration was needed. A persisted ledger (user-entered evidence) moves to Phase 4, where it is first needed. The database stays at schema v1.
+- **Status name:** `corroborated` replaces "supported", because it says what is true (independent sources agree) and not that the opportunity is validated.
+- **"Insufficient evidence"** applies below coverage 0.4 and also when relevance fails, nothing is observed, or all signals are stale.
+- **UI split into modules: not done.** The UI is still one script; only `i18n.js` was separated.
+- **Calibration (M):** constants are recorded in SCORING.md but **not calibrated**: no labelled outcomes exist. They are behaviour-checked on fixtures only.
+- Profit inputs gain an `assumption` evidence record, but the profit calculator itself is unchanged.
+
 ### Phase 2 – AI & Technology (first new category)
 
 Work: collectors – Hugging Face trending, GitHub search (optional token), npm downloads, HN Show HN, Product Hunt feed; optional Lobsters and Dev.to. Typed identity keys (GitHub repo ↔ npm package ↔ HF model). Snapshot store (JSONL). `tech.v1`. Tech tab with sparklines.
@@ -348,9 +360,9 @@ Acceptance:
 
 ### Phase 5 – Product engine v2 and cross-links
 
-Work: `product.v2` alongside `v1` with a compare toggle; CPSC recall risk check; trend ↔ product ↔ tool links; article/entity filter applied to products.
+Work: `product.v3` alongside `v1` and `v2` with a compare toggle; CPSC recall risk check; trend ↔ product ↔ tool links; article/entity filter applied to products.
 
-Acceptance: **G** `product.v1` untouched; **P5** passes for `v2` (irrelevant headlines < 40 or insufficient); **M** documented list of v1 vs v2 differences on fixtures.
+Acceptance: **G** `product.v1` untouched; **P5** passes for `v3` (irrelevant headlines < 40 or insufficient); **M** documented list of v1/v2/v3 differences on fixtures.
 
 ### Phase 6 – Hardening and productisation
 

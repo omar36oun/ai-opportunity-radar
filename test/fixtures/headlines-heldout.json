@@ -1,0 +1,35 @@
+{
+  "_note": "Synthetic held-out headlines written AFTER the relevance lexicon was tuned on headlines.json, to estimate how the lexicon behaves on unseen text. Small and hand-labelled: a regression guard and an honest accuracy probe, not a benchmark.",
+  "irrelevant": [
+    "Fans celebrate as the stadium floodlights switch on for the final",
+    "Mountain rescue team recovers hikers after overnight storm",
+    "Mayor unveils plan to widen the ring road",
+    "Hospital trust reports shorter waiting times this winter",
+    "Poet wins national prize for debut collection",
+    "Regulator opens inquiry into water company charges",
+    "Wallet-sized photo of the missing painting released by police",
+    "Local bakery celebrates fifty years in business"
+  ],
+  "relevant": [
+    "Cordless handheld vacuum with HEPA filter for pet owners",
+    "Adjustable laptop stand with built-in cooling fan",
+    "Reusable silicone food storage bags with leakproof seal",
+    "Bluetooth sleep mask with thin built-in speakers",
+    "Rechargeable hand warmer with power bank function",
+    "Stainless steel insulated water bottle with handle",
+    "Wireless doorbell camera with motion alerts",
+    "Portable blender for smoothies with USB charging"
+  ],
+  "articles": [
+    "7 gadgets under $20 that people keep reordering",
+    "Best budget air purifiers for small apartments, reviewed",
+    "How to pick the right humidifier for a nursery",
+    "Roborock vs Eufy: which robot vacuum should you buy",
+    "Holiday gift guide for home cooks"
+  ],
+  "offCategory": [
+    "Open-source framework for building AI agents gains developers",
+    "Small business owners struggle with subscription billing tools",
+    "Freelancers report a gap in affordable contract software"
+  ]
+}

@@ -35,6 +35,11 @@ npm start          # http://127.0.0.1:5050
 | `test/collectors.test.js` | registry completeness, licensing status, enable and commercial-mode policy |
 | `test/migrations.test.js` | schema upgrade, reversibility, backup before upgrade, reads never write |
 | `test/legacy-scoring.test.js` | golden numbers and pinned defects of the frozen `product.v1` |
+| `test/evidence.test.js` | evidence records: validation (unsupported claims are rejected), freshness, staleness, de-duplication, independent families |
+| `test/relevance.test.js` | relevance gate: irrelevant headlines, listicles, off-category text, whole-word matching, held-out set |
+| `test/scoring-framework.test.js` | properties P1 to P7 and regressions: duplicates, stale and missing evidence, unsupported claims, statuses, versioning |
+| `test/scoring-api.test.js` | `/api/v2/opportunities`, `/api/v2/scorers`, assessments never persisted |
+| `test/ui.test.js` | page stays Arabic/RTL, ar/en key parity, escaping of feed text in the evidence views (runs `public/*.js` in a VM, no browser) |
 | `test/hygiene.test.js` | test directory layout (only `*.test.js` and non-JS fixtures) and a Node 20-compatible test command |
 
 Tests never use the network: adapters are stubbed through `createApp({ runAdapters, dbFile })`. `npm test` may create an empty `data/` directory (git-ignored) because configuration creates it on load.
@@ -61,6 +66,14 @@ node scripts/capture-screenshots.js         # terminal 2
 ```
 
 Set `BROWSER_CHANNEL=msedge` to use Edge, and `BASE_URL` for a different address. The script drives the real UI and writes to `screenshots/`. Run a refresh first if you want live cards next to the sample entries.
+
+The evidence views have their own script. It builds a throwaway database of **synthetic** entities (clearly not real products or real feed items), starts the app on a free port, and needs no running server and no network:
+
+```bash
+PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core node scripts/capture-evidence-screenshots.js
+```
+
+It writes `evidence-dashboard`, `evidence-details`, `settings-sources`, `evidence-dashboard-en` and `evidence-dashboard-mobile` into `screenshots/`.
 
 ## Running against real sources
 

@@ -42,6 +42,143 @@ function sampleBadge(p) {
   return p && p.sample ? " <span class=\"pill\" style=\"font-size:10px;padding:1px 6px;cursor:default\" title=\"Illustrative sample entry: figures are not verified\">Sample</span>" : "";
 }
 
+
+// ---- Evidence assessment (product.v2) ----------------------------------------
+// The assessment is derived by the server on every read. The browser only displays it.
+// Every string that originates in feeds or in server-side explanations goes through esc().
+function statusHint(a) {
+  var key = "status.hint." + a.status;
+  var base = t(key);
+  var reasons = (a.statusReasons || []).join(" ");
+  return (base === key ? "" : base + " ") + reasons;
+}
+
+function statusChip(a) {
+  if (!a || !a.status) return "";
+  return "<span class=\"chip st-" + esc(a.status) + "\" title=\"" + esc(statusHint(a)) + "\">" + esc(t("status." + a.status)) + "</span>";
+}
+
+function assessRow(p) {
+  var a = p.assessment;
+  if (!a) return "";
+  var html = statusChip(a);
+  if (a.rankScore != null) html += "<span>" + esc(t("card.evidenceRank")) + ": <b class=\"ltr\">" + esc(a.rankScore) + "</b></span>";
+  if (a.confidence != null) html += "<span>" + esc(t("card.confidence")) + ": <b class=\"ltr\">" + esc(a.confidence) + "</b></span>";
+  return "<div class=\"assess-row\">" + html + "</div>";
+}
+
+function dimLabel(key, d) {
+  var k = "dim." + key;
+  var v = t(k);
+  return v === k ? d.label : v;
+}
+
+function assessmentBlock(p) {
+  var a = p.assessment;
+  if (!a) return "";
+  var dims = Object.keys(a.dimensions || {}).map(function(k) {
+    var d = a.dimensions[k];
+    var val = d.score == null
+      ? "<span class=\"dim-unknown\">" + esc(t("details.unknown")) + "</span>"
+      : "<strong class=\"ltr\">" + esc(d.score) + "/100</strong>";
+    var note = d.score == null ? d.missingReason : d.explanation;
+    return "<div class=\"dim-row\"><span>" + esc(dimLabel(k, d)) + " <small class=\"ltr\" style=\"color:var(--muted)\">(" + Math.round(d.weight * 100) + "%)</small></span>" + val + "</div>" +
+      (note ? "<div class=\"dim-note\" dir=\"auto\">" + esc(note) + "</div>" : "");
+  }).join("");
+  var scoreLine;
+  if (a.score != null) scoreLine = esc(t("details.score")) + ": <b class=\"ltr\">" + esc(a.score) + "/100</b> · " + esc(t("card.evidenceRank")) + ": <b class=\"ltr\">" + esc(a.rankScore) + "</b>";
+  else if (a.partialScore != null) scoreLine = esc(t("details.noScore")) + " · " + esc(t("details.partial")) + ": <b class=\"ltr\">" + esc(a.partialScore) + "</b>";
+  else scoreLine = esc(t("details.noScore"));
+  var meta = esc(t("card.coverage")) + ": <b class=\"ltr\">" + Math.round((a.coverage || 0) * 100) + "%</b>" +
+    (a.confidence != null ? " · " + esc(t("card.confidence")) + ": <b class=\"ltr\">" + esc(a.confidence) + "/100</b>" : "") +
+    " · " + esc(t("details.methodology")) + ": <span class=\"ltr\">" + esc(a.methodology || "—") + "</span>";
+  var verify = (a.verifyNext || []).map(function(v) { return "<li dir=\"auto\">" + esc(v) + "</li>"; }).join("");
+  return "<div class=\"section-block\"><h4>" + esc(t("details.assessment")) + "</h4>" +
+    "<div style=\"margin-bottom:6px\">" + statusChip(a) + "</div>" +
+    "<div class=\"dim-note\" dir=\"auto\">" + esc((a.statusReasons || []).join(" ")) + "</div>" +
+    "<div style=\"font-size:12.5px;margin-bottom:8px\">" + scoreLine + "</div>" +
+    "<div style=\"font-size:12px;color:var(--muted);margin-bottom:8px\">" + meta + "</div>" +
+    "<div style=\"font-weight:600;font-size:12.5px;margin:6px 0\">" + esc(t("details.dimensions")) + "</div>" + dims +
+    (verify ? "<div style=\"font-weight:600;font-size:12.5px;margin:10px 0 4px\">" + esc(t("details.verifyNext")) + "</div><ul style=\"margin:0;padding-inline-start:18px;font-size:12px\">" + verify + "</ul>" : "") +
+    "<div id=\"evidencePane\" data-id=\"" + esc(p.id) + "\" style=\"margin-top:10px\"><div class=\"dim-note\">" + esc(t("details.loading")) + "</div></div>" +
+  "</div>";
+}
+
+function evidenceItem(e) {
+  var isAssumption = e.class === "assumption";
+  var url = e.provenance && e.provenance.url;
+  var link = url && /^https?:\/\//i.test(url)
+    ? " · <a href=\"" + esc(url) + "\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"ltr\">link</a>" : "";
+  var day = function(v) { return v ? esc(String(v).slice(0, 10)) : esc(t("ev.unknownDate")); };
+  return "<div class=\"ev-item" + (isAssumption ? " assumption" : "") + "\">" +
+    "<span class=\"ev-class" + (isAssumption ? " assumption" : "") + "\">" + esc(t("ev.class." + e.class)) + "</span>" +
+    "<span dir=\"auto\">" + esc(e.claim) + "</span>" +
+    "<div class=\"ev-meta\">" + esc(t("ev.family")) + ": <span class=\"ltr\">" + esc(e.provenance && e.provenance.family) + "</span> · " +
+      esc(t("ev.observedAt")) + ": <span class=\"ltr\">" + day(e.observedAt) + "</span> · " +
+      esc(t("ev.retrievedAt")) + ": <span class=\"ltr\">" + day(e.retrievedAt) + "</span>" + link + "</div>" +
+    ((e.limitations && e.limitations.length) ? "<div class=\"ev-meta\">" + esc(t("ev.limitations")) + ": <span dir=\"auto\">" + esc(e.limitations.join(" ")) + "</span></div>" : "") +
+    (isAssumption ? "<div class=\"ev-meta\">" + esc(t("ev.assumptionNote")) + "</div>" : "") +
+  "</div>";
+}
+
+function loadEvidencePane(id) {
+  fetch("/api/v2/opportunities/" + encodeURIComponent(id))
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      var pane = document.getElementById("evidencePane");
+      if (!pane || pane.getAttribute("data-id") !== id) return; // the sheet was closed or replaced
+      var list = (d && d.assessment && d.assessment.evidence) || [];
+      var observed = list.filter(function(e) { return e.class === "fact" || e.class === "measurement"; });
+      var inferred = list.filter(function(e) { return e.class !== "fact" && e.class !== "measurement"; });
+      var group = function(title, items) {
+        return "<div style=\"font-weight:600;font-size:12.5px;margin:8px 0 4px\">" + esc(title) + " (" + items.length + ")</div>" +
+          (items.length ? items.map(evidenceItem).join("") : "<div class=\"dim-note\">" + esc(t("details.noEvidence")) + "</div>");
+      };
+      pane.innerHTML = "<div style=\"font-weight:700;font-size:13px\">" + esc(t("details.evidence")) + "</div>" +
+        group(t("details.observed"), observed) + group(t("details.inferred"), inferred);
+    })
+    .catch(function() {
+      var pane = document.getElementById("evidencePane");
+      if (pane) pane.innerHTML = "<div class=\"dim-note\">" + esc(t("details.loadFailed")) + "</div>";
+    });
+}
+
+function toggleLang() {
+  I18N.setLang(I18N.getLang() === "ar" ? "en" : "ar");
+}
+
+window.onLangChange = function() {
+  closeSheet();
+  if (currentNav === "settings") renderSettings(); else renderList();
+};
+
+// Data sources and methodologies, shown in Settings. Read-only: this is what the server reports.
+function loadSettingsExtras() {
+  var src = document.getElementById("collectorsBlock");
+  var met = document.getElementById("methodsBlock");
+  fetch("/api/v2/collectors").then(function(r) { return r.json(); }).then(function(d) {
+    if (!src) return;
+    var rows = (d.collectors || []).map(function(c) {
+      var terms = c.license && c.license.termsUrl && /^https?:\/\//i.test(c.license.termsUrl)
+        ? " · <a href=\"" + esc(c.license.termsUrl) + "\" target=\"_blank\" rel=\"noopener noreferrer\">" + esc(t("settings.terms")) + "</a>" : "";
+      return "<div class=\"src-row\"><b>" + esc(c.sourceLabel) + "</b> " +
+        (c.personalUseOnly ? "<span class=\"badge-personal\">" + esc(t("settings.personalOnly")) + "</span> " : "") +
+        "<div class=\"ev-meta\">" + esc(t("settings.status")) + ": " + esc(c.status) + " · " + esc(t("settings.family")) + ": <span class=\"ltr\">" + esc(c.family) + "</span> · " +
+        esc(t("settings.commercial")) + ": " + esc(c.license && c.license.commercialUse) + " · " + esc(t("settings.regions")) + ": " + esc((c.regions || []).join(", ")) + terms + "</div></div>";
+    }).join("");
+    src.innerHTML = "<h3 style=\"margin:0 0 6px 0\">" + esc(t("settings.sources")) + "</h3>" +
+      "<div class=\"dim-note\">" + esc(t("settings.sources.intro")) + (d.commercialMode ? " " + esc(t("settings.commercialMode")) : "") + "</div>" + rows;
+  }).catch(function() { if (src) src.innerHTML = esc(t("settings.loadFailed")); });
+  fetch("/api/v2/scorers").then(function(r) { return r.json(); }).then(function(d) {
+    if (!met) return;
+    var rows = (d.scorers || []).map(function(s) {
+      return "<div class=\"src-row\"><b class=\"ltr\">" + esc(s.id) + "@" + esc(s.version) + "</b> — " +
+        esc(s.active ? t("settings.methods.active") : t("settings.methods.legacy")) + "</div>";
+    }).join("");
+    met.innerHTML = "<h3 style=\"margin:0 0 6px 0\">" + esc(t("settings.methods")) + "</h3>" + rows;
+  }).catch(function() { if (met) met.innerHTML = esc(t("settings.loadFailed")); });
+}
+
 function toast(msg) {
   var el = document.getElementById("toastBox");
   if (!el) return;
@@ -170,7 +307,10 @@ function renderSettings() {
       "</div>" +
       "<label style=\"display:flex;gap:8px;align-items:center;font-size:12.5px;margin-bottom:14px\"><input type=\"checkbox\" id=\"sTranslate\"" + (localStorage.getItem("ph_autotranslate") === "1" ? " checked" : "") + " />ترجمة العناوين تلقائياً عبر Google Translate (يرسل العناوين إلى طرف ثالث)</label>" +
       "<button class=\"btn-primary\" onclick=\"saveSettings()\">حفظ الإعدادات</button>" +
-    "</div>";
+    "</div>" +
+    "<div class=\"p-card\" id=\"collectorsBlock\" style=\"grid-column:1/-1;max-width:560px;padding:16px\"></div>" +
+    "<div class=\"p-card\" id=\"methodsBlock\" style=\"grid-column:1/-1;max-width:560px;padding:16px\"></div>";
+  loadSettingsExtras();
 }
 
 function saveSettings() {
@@ -228,7 +368,7 @@ function renderList() {
   if (!grid) return;
 
   var q = ((document.getElementById("searchInput") && document.getElementById("searchInput").value) || "").trim().toLowerCase();
-  var sortBy = (document.getElementById("sortSelect") && document.getElementById("sortSelect").value) || "score";
+  var sortBy = (document.getElementById("sortSelect") && document.getElementById("sortSelect").value) || "rank";
 
   var list = products.filter(function(p) {
     calcEcon(p);
@@ -237,6 +377,7 @@ function renderList() {
 
     if (quickFilter === "top" && (p.crossSourceConfidence || 0) < 90) return false;
     if (quickFilter === "profit" && (p.netProfitNum || 0) < (currentMode === "local" ? 50 : 18)) return false;
+    if (quickFilter === "supported" && !(p.assessment && (p.assessment.status === "early_signal" || p.assessment.status === "corroborated"))) return false;
     if (quickFilter === "early" && (p.familyCount || 1) > 1) return false;
     if (quickFilter === "multi" && (p.familyCount || 1) < 2) return false;
 
@@ -259,6 +400,11 @@ function renderList() {
   });
 
   list.sort(function(a, b) {
+    if (sortBy === "rank") {
+      var ra = a.assessment && a.assessment.rankScore != null ? a.assessment.rankScore : -1;
+      var rb = b.assessment && b.assessment.rankScore != null ? b.assessment.rankScore : -1;
+      return (rb - ra) || String(b.lastSeen || "").localeCompare(String(a.lastSeen || ""));
+    }
     if (sortBy === "profit") return (b.netProfitNum || 0) - (a.netProfitNum || 0);
     if (sortBy === "sources") return (b.familyCount || 1) - (a.familyCount || 1);
     if (sortBy === "newest") return String(b.lastSeen || "").localeCompare(String(a.lastSeen || ""));
@@ -297,6 +443,7 @@ function renderList() {
           "<div class=\"p-content\" onclick=\"openDetailsSheet('" + esc(p.id) + "')\">" +
             "<h3 class=\"p-title-ar\">" + esc(p.titleAr || p.title) + "</h3>" +
             "<div class=\"p-title-en\">" + esc(p.title) + "</div>" + sampleBadge(p) +
+            assessRow(p) +
             "<div class=\"price-profit-row\">" +
               "<div class=\"pp-item\"><small>Cost</small><strong class=\"ltr\">" + costDisp + "</strong></div>" +
               "<div class=\"pp-item\"><small>Sell</small><strong class=\"ltr\">" + sellDisp + "</strong></div>" +
@@ -400,12 +547,14 @@ function openDetailsSheet(id) {
 
   var q = encodeURIComponent(p.searchQuery || p.title);
 
+  setTimeout(function() { loadEvidencePane(p.id); }, 0);
   var box = document.getElementById("sheetBox");
   box.innerHTML =
     "<div class=\"sheet-top\"><b>تفاصيل المنتج والأدلة</b><button class=\"close-btn\" onclick=\"closeSheet()\">✕</button></div>" +
     imgBlock +
     "<h3 style=\"margin:0 0 4px 0;font-size:16px\">" + esc(p.titleAr || p.title) + "</h3>" + sampleBadge(p) +
     "<div class=\"ltr\" style=\"font-size:12px;color:var(--muted);margin-bottom:10px\">" + esc(p.title) + "</div>" +
+    assessmentBlock(p) +
     "<div class=\"section-block\"><h4>Legacy heuristic score (not validated): <span class=\"ltr\">" + (scoreVal == null ? "—" : scoreVal + "/100") + "</span></h4><div style=\"font-size:12.5px;color:var(--muted)\">" + esc(p.problem || "") + "</div></div>" +
     "<div class=\"section-block\"><h4>Profit Summary</h4>" +
       "<div class=\"price-profit-row\" style=\"margin-bottom:0\">" +

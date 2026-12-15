@@ -21,6 +21,14 @@
   - Adapter contract tests with synthetic fixtures, golden and characterisation tests for the legacy score, and a test-layout guard (41 new tests; the original 36 are unchanged).
   - [Legacy scoring defects](docs/strategy/LEGACY_SCORING_DEFECTS.md), measured.
 
+- **Phase 1 of the expansion plan**: evidence and scoring framework ([docs/SCORING.md](docs/SCORING.md)).
+  - Evidence records with five classes (fact, measurement, estimate, inference, assumption), provenance, source family, observed and retrieved timestamps and limitations; unsupported claims cannot be created.
+  - Category-aware scorer registry and the generic framework: dimensions that can be unknown, evidence coverage, confidence, independent source-family accounting, versioned methodology (`product.v2@2.0.0`), explainable breakdowns. Statuses: irrelevant, insufficient evidence, early signal, corroborated. Nothing is ever "validated".
+  - Relevance gate with whole-word matching: irrelevant headlines, guides and listicles, and non-product topics can no longer receive a product score.
+  - `assessment` on `/api/products`; new `GET /api/v2/opportunities`, `/api/v2/opportunities/:id`, `/api/v2/scorers`. Assessments are derived on read and never stored: no schema change.
+  - UI: status chips, evidence-adjusted sort (new default; the legacy sort remains), "Evidence-supported" filter, evidence panel in the details sheet, collectors with "personal use only" labels and scoring methodologies in Settings, Arabic/English dictionary scaffold (`public/i18n.js`) with a language toggle. Arabic RTL stays the default.
+  - `scripts/score-report.js` (read-only before/after report). 63 new tests (properties P1 to P7, regressions, API contract, escaping); the original 36 are unchanged.
+
 ### Changed
 - README: one real CI status badge replaces four static badges; the Reddit HTTP 403 note is dated.
 - `docs/DATA_SOURCES.md`: documents that the autocomplete adapter's link is a generated AliExpress search URL, source families, timestamps and licensing.

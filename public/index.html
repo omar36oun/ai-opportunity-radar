@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AI Opportunity Radar</title>
   <script src="/shared/profit-calc.js"></script>
+  <script src="/i18n.js"></script>
   <style>
     :root {
       --bg: #F5F6F8;
@@ -357,6 +358,8 @@
 
     .score-sources-row {
       display: flex;
+      flex-wrap: wrap;
+      gap: 4px 12px;
       justify-content: space-between;
       align-items: center;
       font-size: 12.5px;
@@ -544,6 +547,24 @@
       z-index: 300;
     }
     .toast.show { display: block; }
+
+    /* Evidence status chips: colour is never the only signal, the label is always shown. */
+    .chip { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600; background: #F3F4F6; color: var(--muted); border: 1px solid var(--border); }
+    .chip.st-corroborated { background: var(--green-bg); color: var(--green); border-color: transparent; }
+    .chip.st-early_signal { background: var(--primary-soft); color: var(--primary); border-color: transparent; }
+    .chip.st-insufficient_evidence { background: var(--amber-bg); color: var(--amber); border-color: transparent; }
+    .assess-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 12.5px; color: var(--muted); padding: 4px 0; }
+    .assess-row b { color: var(--text); }
+    .dim-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; padding: 3px 0; border-bottom: 1px dashed var(--border); }
+    .dim-note { font-size: 11.5px; color: var(--muted); margin: 0 0 6px 0; }
+    .dim-unknown { color: var(--amber); font-weight: 600; }
+    .ev-item { border: 1px solid var(--border); background: var(--card); border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; font-size: 12px; }
+    .ev-item.assumption { border-style: dashed; opacity: 0.85; }
+    .ev-class { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: var(--primary-soft); color: var(--primary); margin-inline-end: 6px; }
+    .ev-class.assumption { background: var(--amber-bg); color: var(--amber); }
+    .ev-meta { color: var(--muted); font-size: 11px; margin-top: 2px; }
+    .src-row { border-bottom: 1px solid var(--border); padding: 6px 0; font-size: 12.5px; }
+    .badge-personal { display: inline-block; font-size: 10.5px; font-weight: 700; background: var(--amber-bg); color: var(--amber); border-radius: 4px; padding: 1px 6px; }
   </style>
 </head>
 <body>
@@ -556,7 +577,10 @@
           <h1 class="brand-title">AI Opportunity Radar</h1>
           <div class="scan-status" id="scanStatusText">جاهز — أداة فحص وربحية المنتجات</div>
         </div>
-        <button class="btn-primary" id="scanBtn" onclick="runScan()">تحديث المصادر</button>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="btn-outline" id="langBtn" onclick="toggleLang()" data-i18n="lang.toggle">English</button>
+          <button class="btn-primary" id="scanBtn" onclick="runScan()">تحديث المصادر</button>
+        </div>
       </div>
 
       <div class="mode-switch">
@@ -574,6 +598,7 @@
       <div class="search-row">
         <input type="text" class="input-box" id="searchInput" placeholder="ابحث عن منتج (مثال: رطوبة، حنفية، كريسماس، car)..." oninput="renderList()" />
         <select class="input-box" id="sortSelect" onchange="renderList()">
+          <option value="rank" data-i18n="sort.rank">الترتيب: الأقوى دليلاً</option>
           <option value="score">الترتيب: الأعلى (مؤشر قديم)</option>
           <option value="profit">الترتيب: الأعلى ربحاً</option>
           <option value="sources">الترتيب: الأكثر مصادر مستقلة</option>
@@ -584,6 +609,7 @@
 
       <div class="quick-pills" id="quickPills">
         <button class="pill active" onclick="setQuickFilter('all', this)">الكل</button>
+        <button class="pill" onclick="setQuickFilter('supported', this)" data-i18n="pill.supported" data-i18n-title="pill.supported.hint" title="Early signal or corroborated by independent sources. Not a validated opportunity.">مدعوم بأدلة</button>
         <button class="pill" onclick="setQuickFilter('top', this)" title="Legacy: 3 or more adapter hits. Not a validated ranking.">Top (legacy)</button>
         <button class="pill" onclick="setQuickFilter('profit', this)">High Profit</button>
         <button class="pill" onclick="setQuickFilter('early', this)">Early</button>
