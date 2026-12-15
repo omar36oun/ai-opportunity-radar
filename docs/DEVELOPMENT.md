@@ -18,7 +18,7 @@ npm start          # http://127.0.0.1:5050
 | Command | What it does |
 | --- | --- |
 | `npm start` | Start the server |
-| `npm test` | Run all tests (`node --test "test/*.test.js"`) |
+| `npm test` | Run all tests (`node --test`, which finds the files in `test/` on Node 20 and later) |
 | `npm run lint` | Syntax-check every `.js` file (no linter dependency) |
 
 ## Tests
