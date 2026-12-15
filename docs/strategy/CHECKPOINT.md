@@ -71,7 +71,7 @@ Local only, branch `feature/evidence-framework`, none pushed.
 | --- | --- | --- |
 | docs | `a7aed83` | approved expansion plan, research notes and checkpoint |
 | 0 | `b1ca9e1` | source families, collector registry, honest freshness, schema versioning |
-| 1 | see `git log` | evidence and scoring framework (the hash is not recorded here because a commit cannot contain its own hash) |
+| 1 | `0167e3c` | evidence records, category-aware scoring framework, `product.v2`, API, UI, tests, docs |
 
 ## Ready for Phase 2?
 
