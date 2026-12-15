@@ -1,0 +1,36 @@
+name: tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - name: Install exactly what package-lock.json says
+        run: npm ci
+      - name: Syntax check
+        run: npm run lint
+      - name: Tests (stubbed adapters, no network)
+        run: npm test
+      - name: Start the server and check the health endpoint
+        env:
+          RADAR_DATA_DIR: ${{ runner.temp }}/radar-data
+          PORT: "5050"
+        run: |
+          node server.js &
+          pid=$!
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            curl -fsS http://127.0.0.1:5050/api/health && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:5050/api/health
+          kill $pid

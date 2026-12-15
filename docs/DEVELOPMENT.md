@@ -32,6 +32,12 @@ npm start          # http://127.0.0.1:5050
 
 Tests never use the network: adapters are stubbed through `createApp({ runAdapters, dbFile })`. `npm test` may create an empty `data/` directory (git-ignored) because configuration creates it on load.
 
+## Continuous integration
+
+`.github/workflows/tests.yml` runs on every push and pull request, on Node 20 and 22: `npm ci` (fails if `package-lock.json` and `package.json` disagree), `npm run lint`, `npm test`, and a start of `server.js` followed by a request to `/api/health`. It never contacts the live data sources and never runs the Ollama path. To reproduce locally: `npm ci && npm run lint && npm test`.
+
+Run `npm audit --omit=dev` occasionally; it is not part of CI, so that a new advisory does not break unrelated pull requests.
+
 ## Project conventions
 
 - CommonJS, no build step, no transpilation. Keep dependencies minimal – Express is the only runtime dependency.

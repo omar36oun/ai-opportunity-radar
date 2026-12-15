@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Security
+- Refreshed `package-lock.json` for two advisories in transitive dependencies of Express: `body-parser` (denial of service, high) and `qs` (denial of service, moderate). `npm audit --omit=dev` now reports 0 vulnerabilities. Express itself stays at 5.2.1.
+
+### Added
+- GitHub Actions workflow: `npm ci`, syntax check, the 36 tests and a start-up check of `/api/health`, on Node 20 and 22.
+- README sections on the repository history and on how the project was built.
+
+### Changed
+- README: one real CI status badge replaces four static badges; the Reddit HTTP 403 note is dated.
+- `docs/DATA_SOURCES.md`: documents that the autocomplete adapter's link is a generated AliExpress search URL.
+
 ## 1.0.0 – 2026-12-06 – First public release
 
 Release audit and hardening of the existing *AI Product Hunter Radar (Super 4X)* project (imported unmodified as the first commit).

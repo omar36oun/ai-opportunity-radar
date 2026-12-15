@@ -15,6 +15,7 @@ All sources are public and need no credentials. Each adapter returns at most 2â€
 ## Important caveats
 
 - **Four of the seven adapters are keyword searches on Google News.** They do not read Amazon, TikTok, AliExpress, Alibaba or Kickstarter. Earlier versions labelled them as if they did; the labels now say "Google News".
+- The link attached to each *Google Buyer-Intent Autocomplete* item is an AliExpress search URL generated from the suggested phrase. It is a convenience link, not evidence that the product exists there.
 - Results are headlines (frequently listicles), so an "entity" is a headline cluster, not a verified product.
 - Queries contain fixed seasonal terms (*winter*, *Christmas*, *2026*) and fixed `mode`/`season` tags. Edit the adapter definitions to change them.
 - Sources can change or block access at any time; every failure is isolated and reported rather than breaking a refresh.

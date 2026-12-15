@@ -2,10 +2,7 @@
 
 **A small, local-first radar that collects public product and trend signals, merges duplicates across sources, scores each candidate with an explainable six-factor model, and estimates unit profit.**
 
-![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-339933?logo=node.js&logoColor=white)
-![Express 5](https://img.shields.io/badge/express-5-000000?logo=express&logoColor=white)
-![Tests: 36 passing](https://img.shields.io/badge/tests-36%20passing-brightgreen)
-![License: none granted](https://img.shields.io/badge/license-none%20granted-lightgrey)
+[![tests](https://github.com/omar36oun/ai-opportunity-radar/actions/workflows/tests.yml/badge.svg)](https://github.com/omar36oun/ai-opportunity-radar/actions/workflows/tests.yml)
 
 > Originally developed under the working name *AI Product Hunter Radar*. The app is a lightweight single-user tool: one Node.js process, one JSON file, no database server, no paid APIs.
 
@@ -53,7 +50,7 @@ All screenshots were captured from the running application by [`scripts/capture-
 | Execution pack: Ollama generation with rule-based fallback | ✅ Fallback tested; Ollama path not exercised in CI |
 | Product-page metadata & image verification (`/api/enrich`) with SSRF protection | ✅ Implemented and tested; the UI does not currently call it |
 | Filters, sorting, search, local vs. global mode, responsive layout | ✅ Implemented |
-| Reddit adapter | ⚠️ Implemented, but Reddit currently answers unauthenticated requests with HTTP 403 |
+| Reddit adapter | ⚠️ Implemented, but Reddit answered unauthenticated requests with HTTP 403 when last checked (2026-12-06) |
 | Real product images | ⚠️ Rarely available: sources are news headlines, so most cards show "No verified image" |
 | Automatic Arabic title translation | ⚠️ Opt-in (sends titles to Google Translate); not tested |
 
@@ -118,7 +115,7 @@ npm test        # 36 tests: engine, adapters, security, HTTP API
 npm run lint    # dependency-free syntax check of every .js file
 ```
 
-The suite uses stubbed adapters and a temporary database, so it needs no network and never touches `data/`.
+The suite uses stubbed adapters and a temporary database, so it needs no network and never touches `data/`. The same checks run on GitHub Actions on Node 20 and 22, after `npm ci` (which installs exactly what `package-lock.json` records), plus a start-up check of `/api/health`. The CI does not contact the live data sources and does not test the Ollama path.
 
 ## Example workflow
 
@@ -135,7 +132,7 @@ The suite uses stubbed adapters and a temporary database, so it needs no network
 - **Scores are keyword heuristics.** The six-factor model rewards words such as "heater" or "led", and gives items a baseline of 60–95 per factor. Treat scores as a triage aid, not a market validation.
 - **Prices are assumptions.** Without a detected price, cost/sell/net use defaults (configurable in Settings) and the card is labelled *Default assumptions*. Nothing here verifies supplier prices.
 - **Source labels:** four "sources" (Amazon, TikTok, AliExpress/Alibaba, Kickstarter/smart-home) are *Google News RSS keyword searches*, not integrations with those platforms; they are named accordingly.
-- **Reddit** returns HTTP 403 for unauthenticated requests at the time of writing; the failure is isolated and reported.
+- **Reddit** returned HTTP 403 for unauthenticated requests when last checked (2026-12-06); the failure is isolated and reported.
 - **Seasonal queries** (winter, Christmas, "2026") are hard-coded in the adapters.
 - **Arabic-first UI** with no language switch.
 - **Not implemented:** Product Hunt, GitHub, Indie Hackers and Medium sources; Watchlist/Emerging/Validated stages; regional market analysis beyond the two modes; scheduled runs; notifications. The first four were part of the original idea but do not exist in this codebase.
@@ -162,6 +159,14 @@ Ideas, not commitments:
 - English/Arabic UI switch.
 - Optional token authentication for the write endpoints.
 - Scheduled refresh.
+
+## History
+
+The first commit imports the original *AI Product Hunter Radar* source unmodified, so that every later change can be reviewed. That version has the problems listed in the [changelog](CHANGELOG.md), including stored XSS, SSRF and a launcher that opened a public tunnel. Do not run it; use `main`. The history contains no credentials or personal data (checked with gitleaks, 2026-12-15).
+
+## How it was built
+
+This is my project: I started it and decided what it should do. I used Claude Code, an AI coding assistant, for the release audit and for the security fixes, tests and documentation in this repository. I am responsible for the project, but I did not write every line myself.
 
 ## Contributing
 
