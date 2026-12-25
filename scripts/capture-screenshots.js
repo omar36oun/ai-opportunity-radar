@@ -9,6 +9,7 @@
  *   --base <url>      address of the running app (default http://127.0.0.1:5050, or $BASE_URL)
  *   --out <folder>    where the PNG files are written (default ./screenshots)
  *   --only <a,b,...>  capture only the named scenes (names are listed in SCENES below)
+ *   --summary-wait <s> how long to wait for an "In a nutshell" summary to be written (default 150 seconds)
  *
  * Environment
  *   BROWSER_PATH      full path of an Edge / Chrome / Chromium executable, if it is not found automatically
@@ -61,11 +62,19 @@ const go = {
   // On a phone the app starts on the list; make sure the list is what the picture shows.
   listView: "document.getElementById('rx') && document.getElementById('rx').setAttribute('data-view', 'list')",
   // Scrolls the page so the first list row is near the top (the list sits below the header and the filters).
+  // Opens the first visible row for which the summary service answers with the given mode (ai | excerpt | insufficient).
+  // The "quick" request never starts the model, so it only finds summaries that are already remembered, or no-model answers.
+  rowWith: (mode) => 'await (async function () { var rows = RadarUI.state.visible || []; var lang = document.documentElement.lang === "ar" ? "ar" : "en";' +
+    ' for (var i = 0; i < rows.length && i < 60; i++) { var r = await fetch("/api/v2/opportunities/" + encodeURIComponent(rows[i].id) + "/nutshell?quick=1&lang=" + lang).then(function (x) { return x.ok ? x.json() : {}; }).catch(function () { return {}; });' +
+    ' if (r.mode === "' + mode + '") { RadarUI.select(rows[i].id); return; } } if (rows[0]) RadarUI.select(rows[0].id); })()',
   scrollToList: "(function () { var row = document.querySelector('.rx-row'); if (row) { row.scrollIntoView({ block: 'start' }); window.scrollBy(0, -80); } })()"
 };
 
 // name: file name without ".png"; lang: ar | en; theme: light | dark; steps: page code run in order.
 const SCENES = [
+  { name: 'products-en-light', lang: 'en', theme: 'light', device: DESKTOP, steps: [go.category('product'), "setMode('local')", go.row(0)] },
+  { name: 'business-en-light', lang: 'en', theme: 'light', device: DESKTOP, steps: [go.category('business'), go.row(0)] },
+  { name: 'trends-en-light', lang: 'en', theme: 'light', device: DESKTOP, steps: [go.category('market-trend'), go.chartRow(1)] },
   { name: 'ai-tech-ar-light', lang: 'ar', theme: 'light', device: DESKTOP, steps: [go.category('ai-tech'), go.chartRow(1)] },
   { name: 'ai-tech-ar-dark', lang: 'ar', theme: 'dark', device: DESKTOP, steps: [go.category('ai-tech'), go.chartRow(1)] },
   { name: 'ai-tech-en-dark', lang: 'en', theme: 'dark', device: DESKTOP, steps: [go.category('ai-tech'), go.chartRow(1)] },
@@ -76,7 +85,13 @@ const SCENES = [
   { name: 'execution-pack-ar-dark', lang: 'ar', theme: 'dark', device: DESKTOP, steps: [go.category('product'), go.product('openExecSheet')] },
   { name: 'settings-ar-dark', lang: 'ar', theme: 'dark', device: DESKTOP, steps: [go.nav('settings')] },
   { name: 'mobile-list-ar-dark', lang: 'ar', theme: 'dark', device: PHONE, steps: [go.category('ai-tech'), go.listView, go.scrollToList] },
-  { name: 'mobile-detail-ar-dark', lang: 'ar', theme: 'dark', device: PHONE, steps: [go.category('ai-tech'), go.chartRow(1)] }
+  { name: 'mobile-detail-ar-dark', lang: 'ar', theme: 'dark', device: PHONE, steps: [go.category('ai-tech'), go.chartRow(1)] },
+  // "In a nutshell". The first two need a local model (Ollama); the last two are for an instance with no model, started with RADAR_NUTSHELL_AI=off.
+  // (With a model running, the category scenes above also show the written summary: they open the first item of a category.)
+  { name: 'nutshell-ai-en-light', lang: 'en', theme: 'light', device: DESKTOP, steps: [go.category('ai-tech'), go.rowWith('ai')] },
+  { name: 'mobile-nutshell-en-light', lang: 'en', theme: 'light', device: PHONE, steps: [go.category('ai-tech'), go.rowWith('ai')] },
+  { name: 'nutshell-excerpt-en-dark', lang: 'en', theme: 'dark', device: DESKTOP, steps: [go.category('ai-tech'), go.rowWith('excerpt')] },
+  { name: 'nutshell-insufficient-ar-light', lang: 'ar', theme: 'light', device: DESKTOP, steps: [go.category('ai-tech'), go.rowWith('insufficient')] }
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -96,6 +111,20 @@ const BASE = String(args.base || process.env.BASE_URL || 'http://127.0.0.1:5050'
 const OUT = path.resolve(typeof args.out === 'string' ? args.out : path.join(__dirname, '..', 'screenshots'));
 const ONLY = typeof args.only === 'string' ? args.only.split(',') : null;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const SUMMARY_WAIT_MS = (Number(args['summary-wait']) > 0 ? Number(args['summary-wait']) : 150) * 1000;
+
+/** If the page shows an "In a nutshell" block, wait until it is no longer loading or being written (a local model can take a while). */
+async function settleSummary(browser) {
+  const probe = "(function () { var n = document.getElementById('rxNut'); if (!n) return 'none';" +
+    " return n.getAttribute('data-mode') + (n.querySelector('.rx-nut-wait') ? ':waiting' : ':done'); })()";
+  const deadline = Date.now() + SUMMARY_WAIT_MS;
+  for (;;) {
+    const state = await browser.run(probe);
+    if (state === 'none' || (state.indexOf('loading') !== 0 && state.indexOf(':waiting') === -1)) return state;
+    if (Date.now() > deadline) { console.warn('  the summary was still being written; the picture shows it as it is'); return state; }
+    await sleep(500);
+  }
+}
 
 // ---------------------------------------------------------------------------------------------
 // Browser: find it, start it, talk to it
@@ -227,11 +256,15 @@ async function main() {
         " sessionStorage.setItem('ph_tr_dismissed', '1'); 1"); // the opt-in translation banner is hidden in pictures
       await browser.goto(BASE + '/');
       for (const step of scene.steps) {
-        await browser.run(step + '; 1');
+        // every step runs inside an async function, so a step that waits for something (see rowWith) is really waited for
+        await browser.run('(async function () { ' + step + '\n})()');
         await sleep(1200);
       }
+      const summary = await settleSummary(browser);
+      await sleep(300);
       const file = path.join(OUT, scene.name + '.png');
       await browser.screenshot(file);
+      if (summary !== 'none') console.log('  "In a nutshell" block: ' + summary);
       console.log('saved', path.relative(process.cwd(), file), '(' + Math.round(fs.statSync(file).size / 1024) + ' KB)');
     }
   } finally {
