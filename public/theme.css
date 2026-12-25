@@ -1,0 +1,165 @@
+/* Theme tokens: "Quiet Intelligence", light and dark.
+ *
+ * One rule decides every colour choice here: colour carries EVIDENCE and nothing else.
+ *   - the five evidence colours (corroborated, early, insufficient, no signal, warning) mark how
+ *     strong the evidence is. They never rate how good an opportunity is: green means "several
+ *     independent sources agree", not "profitable";
+ *   - purple is reserved for what YOU decided ("I validated it"), so it can never be mistaken for the
+ *     radar's own output;
+ *   - red is reserved for errors and failed fetches, and is never used to rank an opportunity;
+ *   - scores themselves are drawn in the plain text colour, never in green or red.
+ *
+ * Every pair below was checked for contrast: text 4.5:1 or better on its own background (chips are a
+ * tint of their colour over the card), graphics 3:1 or better. The values are from this palette:
+ *   light  surface #FFFFFF  screen #F8FAFC  text #0F172A  muted #5B6B80  border #E2E8F0
+ *   dark   surface #19191C  screen #0E0E10  text #E8E6E1  muted #A3A3AB  border #35353B
+ *
+ * The dark theme is neutral on purpose: near-black and dark-grey surfaces, an off-white text colour that is
+ * easy on the eyes in long sessions, and no navy, glow or gradient. Colour appears only where it means
+ * something: the evidence states, warnings, charts, the selected item and the single accent. Its pastel
+ * signal colours and its off-white text were adapted from the dark identity of the WUJUD website
+ * (website/style.css there: text #e7ebf1, soft teal #4fb7a2 / #6ccab6, blue #8fb2ea, amber #e5ae78,
+ * lavender #b9afe6, rose #e8a0a4), moved onto neutral surfaces as the owner asked.
+ *
+ * This file loads after the inline <style> of index.html. Its selectors start with "html:root" or
+ * "html[data-theme]" (one step more specific than ":root"), so the same variables the page already
+ * uses are replaced without touching that stylesheet. The theme is chosen by data-theme on <html>:
+ * set by the small script in <head> (saved choice, else the system preference) and the header button.
+ *
+ * No web fonts are downloaded: the stack below uses faces already on the machine, with Arabic
+ * support first (Segoe UI and Tahoma both include Arabic).
+ */
+
+html:root {
+  color-scheme: light;
+
+  /* surfaces and text */
+  --bg: #F8FAFC;
+  --card: #FFFFFF;
+  --surface-2: #EEF2F7;
+  --border: #E2E8F0;
+  --border-strong: #CBD5E1;
+  --text: #0F172A;
+  --muted: #5B6B80;
+
+  /* brand: primary is for text and buttons, accent for lines and focus */
+  --primary: #0F766E;
+  --primary-soft: color-mix(in srgb, #0F766E 10%, #FFFFFF);
+  --on-primary: #FFFFFF;
+  --accent: #0D9488;
+
+  /* names the older page styles already use */
+  --green: #047857;
+  --green-bg: color-mix(in srgb, #047857 11%, #FFFFFF);
+  --amber: #9A4308;
+  --amber-bg: color-mix(in srgb, #B45309 12%, #FFFFFF);
+  --red: #B91C1C;
+  --red-bg: #FEE2E2;
+
+  /* evidence colours */
+  --ev-corroborated: #047857;
+  --ev-early: #1D4ED8;
+  --ev-insufficient: #5B6B80;
+  --ev-nosignal: #475569;
+  --ev-irrelevant: #5F6673;
+  --ev-warn: #9A4308;
+  --ev-verified: #5B3E96;   /* the user's own mark */
+
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --overlay: rgba(15, 23, 42, 0.45);
+  --toast-bg: #0F172A;
+  --toast-fg: #F8FAFC;
+  --focus: #0D9488;
+
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --font: "Segoe UI", Tahoma, "Noto Sans Arabic", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* surfaces: near-black screen, dark-grey rows and panels, one step lighter for hover and inputs */
+  --bg: #0E0E10;
+  --card: #19191C;
+  --surface-2: #232327;
+  --border: #35353B;
+  --border-strong: #4C4C55;
+  --text: #E8E6E1;     /* off-white, not pure white */
+  --muted: #A3A3AB;
+
+  /* the single accent: a calm teal (WUJUD's #4fb7a2), used for the main button, the active tab and links */
+  --primary: #4FB7A2;
+  --primary-soft: color-mix(in srgb, #4FB7A2 12%, #19191C);
+  --on-primary: #0C1512;
+  --accent: #4FB7A2;
+
+  --green: #6CCAB6;
+  --green-bg: color-mix(in srgb, #6CCAB6 12%, #19191C);
+  --amber: #E5AE78;
+  --amber-bg: color-mix(in srgb, #E5AE78 12%, #19191C);
+  --red: #E8A0A4;
+  --red-bg: color-mix(in srgb, #E8A0A4 13%, #19191C);
+
+  /* evidence colours: soft pastels, used only for evidence states and warnings */
+  --ev-corroborated: #6CCAB6;
+  --ev-early: #8FB2EA;
+  --ev-insufficient: #A3A3AB;
+  --ev-nosignal: #C9C9CF;
+  --ev-irrelevant: #9C9CA4;
+  --ev-warn: #E5AE78;
+  --ev-verified: #B9AFE6;
+
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --overlay: rgba(0, 0, 0, 0.62);
+  --toast-bg: #E8E6E1;
+  --toast-fg: #0E0E10;
+  --focus: #6CCAB6;
+}
+
+/* ---- base: type scale and focus ---------------------------------------------------------- */
+
+html:root body {
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.6;
+  background: var(--bg);
+  color: var(--text);
+}
+
+html:root :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+html:root a { color: var(--primary); }
+
+/* ---- the page's own hard-coded colours, mapped to tokens ---------------------------------- */
+
+/* Text on a primary background must follow the theme: white on dark teal, dark on bright teal. */
+html:root .btn-primary,
+html:root .pill.active,
+html:root .cat-tab.active { color: var(--on-primary); }
+
+html:root .toast { background: var(--toast-bg); color: var(--toast-fg); }
+html:root .sheet-backdrop { background: var(--overlay); }
+/* the older rating buttons drew their borders in fixed pastel colours; follow the theme instead */
+html:root .act-btn.active-winner { border-color: color-mix(in srgb, var(--green) 45%, transparent); }
+html:root .act-btn.active-maybe { border-color: color-mix(in srgb, var(--amber) 45%, transparent); }
+html:root .act-btn.active-skip { border-color: color-mix(in srgb, var(--red) 45%, transparent); }
+html:root .img-conf-tag { background: color-mix(in srgb, var(--card) 92%, transparent); color: var(--text); }
+html:root .p-image-wrap { background: var(--surface-2); }
+html:root .input-box { background: var(--card); color: var(--text); border-color: var(--border-strong); }
+html:root .input-box::placeholder { color: var(--muted); opacity: 0.85; }
+
+/* ---- motion: respect the system setting ----------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  html:root *, html:root *::before, html:root *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

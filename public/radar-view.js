@@ -1,270 +1,428 @@
-/* Radar UI, part 2 of 3: opportunity cards, filters, the details sheet and your own state.
+/* Radar UI, part 6 of 7: the workspace.
  *
- * What a card shows, and why:
- *   - a status chip: how much EVIDENCE there is (never a verdict; "validated" is only ever your own mark);
- *   - score, confidence and coverage side by side, because a high score on thin evidence is the
- *     exact mistake this radar exists to prevent;
- *   - the numbers the sources reported (stars, votes, views...), with their labels;
- *   - which independent source families saw it.
- * The details sheet adds every dimension (or why it is unknown), every evidence record with its
- * class and limitations, and what to verify next.
+ * One screen for all four categories (and the saved view): a list, a reading pane and a decision
+ * column, side by side on a desktop (the list sits at the start edge: right in Arabic, left in English),
+ * two columns on a tablet, and one column on a phone that switches between the list and the item.
+ *
+ *   what's-new strip   what changed since the last update, as clickable counters
+ *   toolbar            search, sort, minimum coverage, evidence chips (radar categories only)
+ *   list               one row per item (radar-rows.js)
+ *   reading pane       header, honesty matrix, the middle block of the category, unknowns (radar-detail.js)
+ *   decision column    your marks, your note, and the separate "I validated it"
+ *
+ * The state lives in RadarUI.state. Re-drawing is split so typing in the search box never loses focus
+ * and selecting a row never redraws the list: the toolbar, the list, the pane and the decision column
+ * are four independent render functions.
+ *
+ * Nothing is "new" or "declining" because a source failed: the strip compares stored states only, says
+ * when it has nothing to compare, and says when sources failed so a quiet strip is not read as a quiet world.
  */
 (function (root) {
   "use strict";
   var R = root.RadarUI;
   var esc = R.esc;
-  var PAGE = 60;
+  var S = R.state;
 
-  // Which statuses each filter chip shows.
-  var BUCKETS = {
-    evidence: ["early_signal", "corroborated"],
-    corroborated: ["corroborated"],
-    weak: ["insufficient_evidence", "irrelevant", "no_signal"],
-    all: null
-  };
+  // Default evidence chip per category: what was shown before the redesign.
+  function bucketOf(cat) { return S.filter[cat] || (cat === "market-trend" ? "all" : "evidence"); }
+  function narrow() { return Boolean(root.matchMedia) && !root.matchMedia("(min-width: 760px)").matches; }
+  function rx() { return R.el("rx"); }
+  function isRadarCategory() { return S.category !== "product"; }
+  /** Machine translation of source text is opt-in and display-only; this does nothing while it is off (radar-translate.js). */
+  function translated(el) { if (el && root.RadarTranslate) root.RadarTranslate.apply(el); }
+  /** What the workspace is showing: "radar" (a server category), "product" (the product list) or "saved". */
+  function mode() { return S.mode || "radar"; }
 
-  function filterOf(cat) {
-    return R.state.filter[cat] || (cat === "market-trend" ? "all" : "evidence");
+  function find(id) {
+    for (var i = 0; i < S.allItems.length; i++) if (S.allItems[i].id === id) return S.allItems[i];
+    return null;
   }
 
-  /** Translated kind ("repo" -> "Repository"); an unknown kind is shown as received. */
-  function kindLabel(k) {
-    var key = "kind." + k;
-    var v = t(key);
-    return v === key ? String(k) : v;
+  // -------------------------------------------------------------------- shell --
+
+  /** The three columns, built once; the render functions below fill them. */
+  function ensureShell() {
+    var host = R.el("radarView");
+    if (!host || rx()) return;
+    host.innerHTML =
+      "<div class=\"rx\" id=\"rx\" data-view=\"list\">" +
+        "<div class=\"rx-toolbar\" id=\"rxToolbar\"></div>" +
+        "<div class=\"rx-workspace\">" +
+          "<section class=\"rx-list\" id=\"rxList\" aria-label=\"" + esc(t("list.label")) + "\"></section>" +
+          "<article class=\"rx-pane\" id=\"rxPane\" aria-live=\"polite\"></article>" +
+          "<aside class=\"rx-decide\" id=\"rxDecide\"></aside>" +
+        "</div>" +
+      "</div>";
   }
 
-  function pct(n) { return Math.max(0, Math.min(100, Number(n) || 0)); }
-
-  function num(v) {
-    var n = Number(v);
-    return isFinite(n) ? n.toLocaleString(I18N.getLang() === "ar" ? "ar-EG-u-nu-latn" : "en-US", { maximumFractionDigits: 2 }) : "—";
-  }
-
-  function meter(label, value, cls) {
-    return "<div class=\"meter-row\"><span>" + esc(label) + "</span><b class=\"ltr\">" + (value == null ? "—" : esc(value)) + "</b>" +
-      "<div class=\"meter " + (cls || "") + "\"><i style=\"width:" + (value == null ? 0 : pct(value)) + "%\"></i></div></div>";
-  }
-
-  function sparkline(trend) {
-    if (!trend || !trend.weekly || !trend.weekly.length) return "";
-    var max = Math.max.apply(null, trend.weekly) || 1;
-    var bars = trend.weekly.map(function (v) { return "<i style=\"height:" + Math.max(6, Math.round(v / max * 100)) + "%\" title=\"" + esc(num(v)) + "\"></i>"; }).join("");
-    var g = trend.growth == null ? "" : "<b class=\"ltr " + (trend.growth > 0 ? "up" : "flat") + "\">" + (trend.growth > 0 ? "+" : "") + Math.round(trend.growth * 100) + "%</b>";
-    return "<div class=\"spark-wrap\"><span class=\"spark\" aria-label=\"" + esc(t("trend.weekly")) + "\">" + bars + "</span>" + g + "</div>";
-  }
-
-  function cardHtml(r) {
-    var a = r.assessment;
-    var title = R.safeUrl(r.url)
-      ? "<a href=\"" + esc(R.safeUrl(r.url)) + "\" target=\"_blank\" rel=\"noopener noreferrer\" dir=\"auto\">" + esc(r.title) + "</a>"
-      : "<span dir=\"auto\">" + esc(r.title) + "</span>";
-    var shown = a.score != null ? a.score : null;
-    var metrics = (r.highlights || []).slice(0, 4).map(function (h) { return "<span class=\"hl\">" + esc(h.label) + " <b class=\"ltr\">" + esc(num(h.value)) + "</b></span>"; }).join("");
-    var fams = (a.families || []).map(function (f) { return "<span class=\"fam ltr\">" + esc(f) + "</span>"; }).join("");
-    var seen = (r.sources || []).map(function (s) { return s.family; }).filter(function (f, i, l) { return l.indexOf(f) === i && (a.families || []).indexOf(f) === -1; })
-      .map(function (f) { return "<span class=\"fam dim ltr\" title=\"" + esc(t("card.seenNotCounted")) + "\">" + esc(f) + "</span>"; }).join("");
-    var st = r.user && r.user.state;
-    function btn(state, icon, key) {
-      return "<button class=\"act-btn" + (st === state ? " on-" + state : "") + "\" onclick=\"RadarUI.setUserState('" + esc(r.id) + "','" + state + "')\" title=\"" + esc(t(key + ".hint")) + "\">" + icon + " " + esc(t(key)) + "</button>";
-    }
-    return "<article class=\"r-card\" data-id=\"" + esc(r.id) + "\">" +
-      "<div class=\"r-head\"><span class=\"r-kind\">" + esc(kindLabel(r.kind)) + "</span>" + statusChip(a) + (st === "validated" ? "<span class=\"mine\">✅ " + esc(t("user.validated")) + "</span>" : "") + "</div>" +
-      "<h3 class=\"r-title\">" + title + "</h3>" +
-      (r.summary ? "<p class=\"r-sum\" dir=\"auto\">" + esc(r.summary) + "</p>" : "") +
-      (r.trend ? sparkline(r.trend) : "") +
-      (metrics ? "<div class=\"r-hl\">" + metrics + "</div>" : "") +
-      "<div class=\"r-meters\">" +
-        meter(t(a.score != null ? "card.score" : "card.partial"), a.score != null ? a.score : a.partialScore, a.score != null ? "" : "faded") +
-        meter(t("card.confidence"), a.confidence) +
-        meter(t("card.coverage"), Math.round((a.coverage || 0) * 100)) +
-      "</div>" +
-      "<div class=\"r-fams\"><span class=\"lbl\">" + esc(t("card.families")) + "</span>" + (fams || "<span class=\"dim\">0</span>") + seen + "</div>" +
-      "<div class=\"r-note\" dir=\"auto\">" + esc((a.statusReasons || [])[0] || "") + "</div>" +
-      "<div class=\"r-actions\">" +
-        btn("watch", "👁", "user.watch") + btn("emerging", "🌱", "user.emerging") + btn("dismissed", "✖", "user.dismissed") +
-        "<button class=\"act-btn\" onclick=\"RadarUI.openDetails('" + esc(r.id) + "')\">🔎 " + esc(t("card.details")) + "</button>" +
-      "</div>" +
-    "</article>";
-  }
-
-  // --------------------------------------------------------------- the list --
-
-  function visibleRows(cat, rows) {
-    var allowed = BUCKETS[filterOf(cat)];
-    var q = R.state.query.trim().toLowerCase();
-    var out = rows.filter(function (r) {
-      if (allowed && allowed.indexOf(r.assessment.status) === -1) return false;
-      if (q && (r.title + " " + (r.summary || "") + " " + (r.tags || []).join(" ")).toLowerCase().indexOf(q) === -1) return false;
-      return true;
-    });
-    if (cat === "market-trend") {
-      // Trends: the biggest weekly rise first, flat topics after.
-      out.sort(function (a, b) { return ((b.trend && b.trend.growth) || -9) - ((a.trend && a.trend.growth) || -9); });
-    }
-    return out;
-  }
-
-  function bucketCount(rows, key) {
-    var allowed = BUCKETS[key];
-    return allowed ? rows.filter(function (r) { return allowed.indexOf(r.assessment.status) !== -1; }).length : rows.length;
-  }
-
-  function renderListOnly(cat) {
-    var box = R.el("radarList");
+  /** Phone: show either the list or the item. Remembers where the list was so "back" returns there. */
+  function setMobileView(v) {
+    var box = rx();
     if (!box) return;
-    var rows = R.state.rows[cat] || [];
-    var list = visibleRows(cat, rows);
-    if (!rows.length) {
-      var o = R.state.overview;
-      box.innerHTML = "<div class=\"r-empty\"><div class=\"big\">🛰️</div><b>" + esc(t(o && o.lastRefresh ? "empty.afterRun" : "empty.firstRun")) + "</b><p>" + esc(t("empty.hint")) + "</p></div>";
+    if (v === "detail" && box.getAttribute("data-view") !== "detail") S.listScroll = root.pageYOffset || 0;
+    box.setAttribute("data-view", v);
+    document.body.setAttribute("data-mview", v);
+    R.measureHeader();
+    if (root.scrollTo) {
+      if (v === "detail") root.scrollTo(0, 0);
+      else root.scrollTo(0, S.listScroll);
+    }
+  }
+
+  // ----------------------------------------------------------- what's new strip --
+
+  var STRIP = [
+    ["new", "delta.new"], ["upgraded", "delta.upgraded"], ["suspicious", "delta.suspicious"], ["watchedChanged", "delta.watched"], ["downgraded", "delta.downgraded"]
+  ];
+  var FOCUS_OF = { watchedChanged: "watched" };
+
+  function renderDelta() {
+    var box = R.el("deltaStrip");
+    if (!box) return;
+    var o = S.overview;
+    if (!o || !o.delta || !isRadarCategory() || root.currentNav !== "radar") { box.innerHTML = ""; return; }
+    var d = o.delta.categories[S.category] || {};
+    if (S.stripOpen === null || S.stripOpen === undefined) S.stripOpen = !narrow();
+    var attention = (d.new || 0) + (d.upgraded || 0) + (d.suspicious || 0) + (d.watchedChanged || 0);
+    var chips = STRIP.filter(function (s) { return s[0] !== "downgraded" || d.downgraded > 0; }).map(function (s) {
+      var count = d[s[0]] || 0;
+      var focus = FOCUS_OF[s[0]] || s[0];
+      var noBaseline = !o.delta.hasBaseline && s[0] !== "suspicious";
+      return "<button class=\"rx-dchip" + (S.focus === focus ? " on" : "") + "\" data-act=\"focus\" data-focus=\"" + focus + "\" aria-pressed=\"" + (S.focus === focus ? "true" : "false") + "\"" + (count === 0 || noBaseline ? " disabled" : "") + ">" +
+        "<b class=\"ltr\">" + (noBaseline ? "—" : count) + "</b><span>" + esc(t(s[1])) + "</span></button>";
+    }).join("");
+    var notes = "";
+    if (!o.delta.hasBaseline) notes += "<p class=\"rx-delta-note\">" + R.icon("info", 14) + "<span>" + esc(t("delta.noBaseline")) + "</span></p>";
+    if (o.delta.failedSources > 0) notes += "<p class=\"rx-delta-note rx-delta-note--warn\">" + R.icon("warn", 14) + "<span>" + esc(t("delta.failed", { n: o.delta.failedSources })) + "</span></p>";
+    if (S.refreshing) notes += "<p class=\"rx-delta-note\">" + R.icon("refresh", 14) + "<span>" + esc(t("status.collecting")) + "</span></p>";
+    box.setAttribute("data-open", S.stripOpen ? "1" : "0");
+    box.innerHTML =
+      "<div class=\"rx-delta-head\"><b>" + esc(t("delta.title")) + "</b>" +
+        (o.delta.since ? "<span class=\"rx-muted\">" + esc(t("delta.since", { when: R.timeAgo(o.delta.since) })) + "</span>" : "") +
+        "<span class=\"rx-delta-sum\">" + esc(t("delta.attention", { n: attention })) + "</span>" +
+        "<button class=\"rx-collapse\" data-act=\"strip-toggle\" aria-expanded=\"" + (S.stripOpen ? "true" : "false") + "\" aria-label=\"" + esc(t("delta.toggle")) + "\">" + R.icon("chevron", 18) + "</button></div>" +
+      "<div class=\"rx-delta-chips\">" + chips + "</div>" + notes;
+    R.measureHeader();
+  }
+
+  // ------------------------------------------------------------------ toolbar --
+
+  var SORTS = ["honesty", "strength", "suspicious", "changed", "newest"];
+  var COVERAGES = [0, 0.25, 0.5, 0.75];
+
+  function renderToolbar() {
+    var bar = R.el("rxToolbar");
+    if (!bar) return;
+    var m = mode();
+    if (m === "product") { bar.innerHTML = ""; bar.style.display = "none"; return; }
+    bar.style.display = "";
+    var cat = S.category;
+    var meta = R.categoryMeta(cat);
+    var search = "<input type=\"search\" class=\"input-box rx-search\" id=\"rxSearch\" data-bind=\"query\" maxlength=\"80\" placeholder=\"" + esc(t("search.placeholder")) + "\" value=\"" + esc(S.query) + "\" aria-label=\"" + esc(t("search.placeholder")) + "\" />";
+    if (m === "saved") {
+      bar.innerHTML = "<div class=\"rx-intro\"><b>" + R.icon("watch", 18) + " " + esc(t("saved.title")) + "</b><p>" + esc(t("saved.intro")) + "</p></div><div class=\"rx-controls\">" + search + "</div>";
       return;
     }
-    if (!list.length) { box.innerHTML = "<div class=\"r-empty\">" + esc(t("empty.filtered")) + "</div>"; return; }
-    var more = list.length > R.state.shown;
-    box.innerHTML = list.slice(0, R.state.shown).map(cardHtml).join("") +
-      (more ? "<button class=\"btn-outline r-more\" onclick=\"RadarUI.showMore()\">" + esc(t("list.more", { n: list.length - R.state.shown })) + "</button>" : "");
-  }
-
-  function renderHead(cat) {
-    var head = R.el("radarHead");
-    if (!head) return;
-    var rows = R.state.rows[cat] || [];
-    var meta = R.categoryMeta(cat);
-    var chips = ["evidence", "corroborated", "weak", "all"].map(function (k) {
-      return "<button class=\"pill" + (filterOf(cat) === k ? " active" : "") + "\" onclick=\"RadarUI.setFilter('" + k + "')\">" + esc(t("filter." + k)) + " <small class=\"ltr\">" + bucketCount(rows, k) + "</small></button>";
+    var sortOpts = SORTS.map(function (k) { return "<option value=\"" + k + "\"" + (S.sort === k ? " selected" : "") + ">" + esc(t("sort." + k)) + "</option>"; }).join("");
+    var covOpts = COVERAGES.map(function (c) { return "<option value=\"" + c + "\"" + (S.minCoverage === c ? " selected" : "") + ">" + esc(c === 0 ? t("cov.any") : t("cov.atLeast", { n: Math.round(c * 100) })) + "</option>"; }).join("");
+    var chips = ["evidence", "corroborated", "flat", "weak", "all"].filter(function (k) {
+      return k !== "flat" || R.bucketCount(S.allItems, "flat") > 0;
+    }).map(function (k) {
+      var on = bucketOf(cat) === k && !S.focus;
+      return "<button class=\"rx-chip" + (on ? " on" : "") + "\" data-act=\"bucket\" data-bucket=\"" + k + "\" aria-pressed=\"" + (on ? "true" : "false") + "\">" + esc(t("filter." + k)) + " <small class=\"ltr\">" + R.bucketCount(S.allItems, k) + "</small></button>";
     }).join("");
-    head.innerHTML =
-      "<div class=\"r-intro\"><b>" + meta.icon + " " + esc(t(meta.key)) + "</b><p>" + esc(t("intro." + cat)) + "</p></div>" +
-      "<div class=\"search-row\"><input type=\"search\" class=\"input-box\" id=\"radarSearch\" maxlength=\"80\" placeholder=\"" + esc(t("search.placeholder")) + "\" value=\"" + esc(R.state.query) + "\" oninput=\"RadarUI.setQuery(this.value)\" />" +
-      "<a class=\"btn-outline\" href=\"/api/v2/export?format=csv&category=" + encodeURIComponent(cat) + "\" download>⬇ CSV</a></div>" +
-      "<div class=\"quick-pills\">" + chips + "</div>" +
-      "<div class=\"r-caveat\">" + esc(t("caveat.notVerdict")) + "</div>";
+    bar.innerHTML =
+      "<div class=\"rx-intro\"><b>" + R.icon(meta.icon, 18) + " " + esc(t(meta.key)) + "</b><p>" + esc(t("intro." + cat)) + "</p></div>" +
+      "<div class=\"rx-controls\">" + search +
+        "<select class=\"input-box\" data-bind=\"sort\" aria-label=\"" + esc(t("sort.label")) + "\">" + sortOpts + "</select>" +
+        "<select class=\"input-box\" data-bind=\"mincov\" aria-label=\"" + esc(t("cov.label")) + "\">" + covOpts + "</select>" +
+        "<a class=\"btn-outline\" href=\"/api/v2/export?format=csv&category=" + encodeURIComponent(cat) + "\" download>⬇ CSV</a></div>" +
+      "<div class=\"rx-chips\" role=\"group\" aria-label=\"" + esc(t("filter.label")) + "\">" + chips + "</div>" +
+      "<p class=\"rx-caveat\">" + esc(t("caveat.notVerdict")) + "</p>";
   }
 
-  function load(cat) {
-    return R.api("/api/v2/opportunities?category=" + encodeURIComponent(cat) + "&limit=500").then(function (d) {
-      R.state.rows[cat] = d.opportunities || [];
-      R.state.totals[cat] = d.count || 0;
+  // --------------------------------------------------------------------- list --
+
+  function compute() {
+    var m = mode();
+    if (m === "product") { S.visible = S.allItems; return; }
+    var f = { q: S.query, minCov: m === "saved" ? 0 : S.minCoverage, focus: S.focus, bucket: m === "saved" || S.focus ? null : bucketOf(S.category) };
+    var list = R.filterItems(S.allItems, f);
+    S.visible = m === "saved" ? list : R.sortItems(list, S.sort);
+  }
+
+  function emptyHtml(kind) {
+    var o = S.overview;
+    if (kind === "none") {
+      return "<div class=\"rx-empty\">" + R.icon("topic-series", 30) + "<b>" + esc(t(o && o.lastRefresh ? "empty.afterRun" : "empty.firstRun")) + "</b><p>" + esc(t("empty.hint")) + "</p></div>";
+    }
+    return "<div class=\"rx-empty\"><b>" + esc(t(kind === "saved" ? "saved.empty" : kind === "products" ? "empty.products" : "empty.filtered")) + "</b>" +
+      (kind === "products" ? "<button class=\"btn-outline\" data-act=\"reset-products\">" + esc(t("empty.resetFilters")) + "</button>" : "") + "</div>";
+  }
+
+  function drawList() {
+    var box = R.el("rxList");
+    if (!box) return;
+    compute();
+    var m = mode();
+    if (!S.allItems.length) { box.innerHTML = emptyHtml(m === "saved" ? "saved" : m === "product" ? "products" : "none"); return; }
+    if (!S.visible.length) { box.innerHTML = listHead() + emptyHtml("filtered"); return; }
+    var shown = S.visible.slice(0, S.shown);
+    var html = listHead();
+    var group = null;
+    shown.forEach(function (item) {
+      if (m === "saved" && item.src !== group) { group = item.src; html += "<div class=\"rx-group\">" + esc(t(group === "radar" ? "saved.groupRadar" : "saved.groupProducts")) + "</div>"; }
+      html += R.rowHtml(item, S.selected);
+    });
+    if (S.visible.length > S.shown) html += "<button class=\"btn-outline rx-more\" data-act=\"more\">" + esc(t("list.more", { n: S.visible.length - S.shown })) + "</button>";
+    box.innerHTML = html;
+    translated(box);
+  }
+
+  function listHead() {
+    var pill = S.focus ? "<button class=\"rx-filterpill\" data-act=\"focus-clear\">" + esc(t("delta.showing", { what: t("focus." + S.focus) })) + " " + R.icon("dismissed", 12) + "</button>" : "";
+    return "<div class=\"rx-listhead\"><span>" + esc(t("list.count", { n: S.visible.length, total: S.allItems.length })) + "</span>" + pill + "</div>";
+  }
+
+  /** Update only which row is current: selecting must not redraw (and so rescroll) the list. */
+  function markCurrent() {
+    var rows = document.querySelectorAll("#rxList .rx-row");
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].getAttribute("data-id") === S.selected) rows[i].setAttribute("aria-current", "true");
+      else rows[i].removeAttribute("aria-current");
+    }
+  }
+
+  /** Swap one row after its item changed (a mark, a new detail) without touching the others. */
+  function redrawRow(item) {
+    var rows = document.querySelectorAll("#rxList .rx-row");
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].getAttribute("data-id") === item.id) { rows[i].outerHTML = R.rowHtml(item, S.selected); translated(R.el("rxList")); return; }
+    }
+  }
+
+  // ----------------------------------------------------------- pane and decisions --
+
+  function quickBar(item) {
+    if (item.src === "product") return "";
+    var u = item.user && item.user.state;
+    return "<div class=\"rx-quick\">" + ["watch", "emerging", "dismissed"].map(function (st) {
+      return "<button class=\"rx-dbtn rx-dbtn--" + st + (u === st ? " on" : "") + "\" data-act=\"mark\" data-id=\"" + esc(item.id) + "\" data-state=\"" + st + "\" aria-pressed=\"" + (u === st ? "true" : "false") + "\">" + R.icon(st, 18) + "<span>" + esc(t("user." + st)) + "</span></button>";
+    }).join("") + "<a class=\"rx-more-link\" href=\"#rxDecide\">" + esc(t("decide.more")) + "</a></div>";
+  }
+
+  function renderPane() {
+    var pane = R.el("rxPane");
+    if (!pane) return;
+    var item = S.selected ? find(S.selected) : null;
+    if (!item) { pane.innerHTML = R.emptyPaneHtml(); return; }
+    var detail = S.details[item.id];
+    pane.innerHTML = R.paneHtml(item, detail || null) + (detail === false ? "<div class=\"rx-muted\">" + esc(t("details.loadFailed")) + "</div>" : "") + quickBar(item);
+    translated(pane);
+    if (item.src === "product" && typeof loadEvidencePane === "function") loadEvidencePane(item.id);
+  }
+
+  function renderDecide() {
+    var col = R.el("rxDecide");
+    if (!col) return;
+    var item = S.selected ? find(S.selected) : null;
+    col.innerHTML = item ? R.decideHtml(item) : "";
+  }
+
+  function loadDetail(id) {
+    return R.api("/api/v2/opportunities/" + encodeURIComponent(id)).then(function (d) {
+      S.details[id] = d.opportunity;
+    }).catch(function () {
+      S.details[id] = false;
+    }).then(function () {
+      if (S.selected === id) renderPane();
     });
   }
+
+  function select(id, o) {
+    var item = find(id);
+    if (!item) return;
+    S.selected = id;
+    markCurrent();
+    renderPane();
+    renderDecide();
+    if (item.src === "radar" && S.details[id] === undefined) loadDetail(id);
+    if (narrow()) setMobileView("detail");
+    else if (!(o && o.quiet)) {
+      var pane = R.el("rxPane");
+      var top = pane ? pane.getBoundingClientRect().top : 0;
+      var hdr = (document.querySelector(".top-header") || { offsetHeight: 0 }).offsetHeight;
+      if (top < hdr && root.scrollTo) root.scrollTo(0, Math.max(0, (root.pageYOffset || 0) + top - hdr - 8));
+    }
+  }
+
+  /** On a wide screen something should always be open; on a phone nothing opens until it is tapped. */
+  function ensureSelection() {
+    if (S.selected && find(S.selected) && S.visible.indexOf(find(S.selected)) !== -1) return;
+    S.selected = null;
+    if (!narrow() && S.visible.length) { select(S.visible[0].id, { quiet: true }); return; }
+    if (narrow()) setMobileView("list");
+    renderPane();
+    renderDecide();
+  }
+
+  function renderAll() {
+    ensureShell();
+    renderToolbar();
+    drawList();
+    renderDelta();
+    ensureSelection();
+    markCurrent();
+  }
+
+  // ------------------------------------------------------------- loading data --
 
   function showCategory(cat) {
-    var view = R.el("radarView");
-    if (!view) return Promise.resolve();
-    view.innerHTML = "<div id=\"radarHead\"></div><div id=\"radarList\" class=\"r-list\"><div class=\"r-empty\">" + esc(t("list.loading")) + "</div></div>";
-    renderHead(cat);
-    return load(cat).then(function () { renderHead(cat); renderListOnly(cat); }).catch(function () {
-      var box = R.el("radarList");
-      if (box) box.innerHTML = "<div class=\"r-empty\">" + esc(t("settings.loadFailed")) + "</div>";
+    ensureShell();
+    S.mode = "radar";
+    var box = R.el("rxList");
+    if (box) box.innerHTML = "<div class=\"rx-empty\">" + esc(t("list.loading")) + "</div>";
+    renderToolbar();
+    return R.api("/api/v2/opportunities?category=" + encodeURIComponent(cat) + "&limit=500").then(function (d) {
+      if (S.category !== cat || S.mode !== "radar") return;   // the user moved on while it loaded
+      S.allItems = (d.opportunities || []).map(R.fromRadar);
+      S.details = {};
+      renderAll();
+    }).catch(function () {
+      var b = R.el("rxList");
+      if (b) b.innerHTML = "<div class=\"rx-empty\">" + esc(t("settings.loadFailed")) + "</div>";
     });
+  }
+
+  /** Called by renderList() in app.js: the product list, already filtered and sorted by the product toolbar. */
+  function renderProducts(list) {
+    if (!(root.currentNav === "radar" && S.category === "product")) return;
+    ensureShell();
+    S.mode = "product";
+    S.allItems = list.map(R.fromProduct);
+    renderAll();
   }
 
   function showSaved() {
-    var view = R.el("radarView");
-    if (!view) return Promise.resolve();
-    view.innerHTML = "<div class=\"r-intro\"><b>🔖 " + esc(t("saved.title")) + "</b><p>" + esc(t("saved.intro")) + "</p></div><div id=\"radarList\" class=\"r-list\"></div>";
+    ensureShell();
+    S.mode = "saved";
+    var products = typeof visibleProducts === "function" ? visibleProducts() : [];
     return R.api("/api/v2/opportunities?state=saved&limit=500").then(function (d) {
-      R.state.rows.saved = d.opportunities || [];
-      var box = R.el("radarList");
-      if (!box) return;
-      box.innerHTML = R.state.rows.saved.length ? R.state.rows.saved.map(cardHtml).join("") : "<div class=\"r-empty\">" + esc(t("saved.empty")) + "</div>";
-    }).catch(function () { /* the product part of the saved view still works */ });
-  }
-
-  /** Re-fetch whatever is on screen (after a refresh or a state change). */
-  function reload() {
-    if (root.currentNav === "saved") return showSaved();
-    if (root.currentNav === "radar" && R.state.category !== "product") return showCategory(R.state.category);
-    return Promise.resolve();
-  }
-
-  function rerender() {
-    R.renderTabs();
-    R.renderRefreshPanel();
-    var scan = R.el("scanBtn");
-    if (scan && !scan.disabled) scan.textContent = t("scan.button");
-    if (root.currentNav === "radar" && R.state.category !== "product") { renderHead(R.state.category); renderListOnly(R.state.category); }
-    else if (root.currentNav === "saved") showSaved();
-  }
-
-  // ------------------------------------------------------- user interaction --
-
-  function setFilter(k) { R.state.filter[R.state.category] = k; R.state.shown = PAGE; renderHead(R.state.category); renderListOnly(R.state.category); }
-  function setQuery(v) { R.state.query = String(v || "").slice(0, 80); R.state.shown = PAGE; renderListOnly(R.state.category); }
-  function showMore() { R.state.shown += PAGE; renderListOnly(R.state.category); }
-
-  /** Set (or clear, when it is already set) your own state on an opportunity. */
-  function setUserState(id, st, note) {
-    var rows = [].concat.apply([], Object.keys(R.state.rows).map(function (k) { return R.state.rows[k] || []; }));
-    var row = rows.filter(function (r) { return r.id === id; })[0];
-    var next = row && row.user && row.user.state === st && note === undefined ? "none" : st;
-    return R.api("/api/v2/opportunities/" + encodeURIComponent(id) + "/state", { method: "POST", body: { state: next, note: note !== undefined ? note : (row && row.user && row.user.note) || "" } })
-      .then(function () { toast(t("user.saved")); return R.refreshOverview(); })
-      .then(function () { return reload(); })
-      .catch(function () { toast(t("user.failed")); });
-  }
-
-  // ------------------------------------------------------------ details sheet --
-
-  function evidenceGroups(list) {
-    var observed = list.filter(function (e) { return e.class === "fact" || e.class === "measurement"; });
-    var inferred = list.filter(function (e) { return e.class !== "fact" && e.class !== "measurement"; });
-    var group = function (title, items) {
-      return "<div style=\"font-weight:600;font-size:12.5px;margin:8px 0 4px\">" + esc(title) + " (" + items.length + ")</div>" +
-        (items.length ? items.map(evidenceItem).join("") : "<div class=\"dim-note\">" + esc(t("details.noEvidence")) + "</div>");
-    };
-    return "<div style=\"font-weight:700;font-size:13px\">" + esc(t("details.evidence")) + "</div>" + group(t("details.observed"), observed) + group(t("details.inferred"), inferred);
-  }
-
-  function openDetails(id) {
-    var box = R.el("sheetBox");
-    var backdrop = R.el("sheetBackdrop");
-    if (!box || !backdrop) return;
-    box.innerHTML = "<div class=\"sheet-top\"><b>" + esc(t("card.details")) + "</b><button class=\"close-btn\" onclick=\"closeSheet()\">✕</button></div><div class=\"dim-note\">" + esc(t("details.loading")) + "</div>";
-    backdrop.classList.add("open");
-    R.api("/api/v2/opportunities/" + encodeURIComponent(id)).then(function (d) {
-      var r = d.opportunity;
-      var a = r.assessment;
-      var srcs = (r.sources || []).map(function (s) {
-        return "<li>" + R.link(s.url, s.source) + " <span class=\"ltr\" style=\"color:var(--muted)\">(" + esc(s.kind) + ", " + esc(R.day(s.observedAt)) + ", " + esc(s.family) + ")</span></li>";
-      }).join("");
-      var st = (r.user && r.user.state) || "none";
-      var states = ["watch", "emerging", "validated", "dismissed"].map(function (s) {
-        return "<button class=\"act-btn" + (st === s ? " on-" + s : "") + "\" onclick=\"RadarUI.saveNote('" + esc(r.id) + "','" + s + "')\">" + esc(t("user." + s)) + "</button>";
-      }).join("");
-      box.innerHTML =
-        "<div class=\"sheet-top\"><b>" + esc(t("card.details")) + "</b><button class=\"close-btn\" onclick=\"closeSheet()\">✕</button></div>" +
-        "<h3 style=\"margin:0 0 4px 0;font-size:16px\" dir=\"auto\">" + R.link(r.url, r.title) + "</h3>" +
-        (r.summary ? "<p class=\"r-sum open\" dir=\"auto\">" + esc(r.summary) + "</p>" : "") +
-        (r.trend ? sparkline(r.trend) : "") +
-        assessmentBlock({ id: r.id, assessment: a }) +
-        "<div class=\"section-block\"><h4>" + esc(t("details.seenBy")) + "</h4><ul style=\"margin:0;padding-inline-start:18px;font-size:12.5px\">" + srcs + "</ul></div>" +
-        "<div class=\"section-block\"><h4>" + esc(t("user.title")) + "</h4>" +
-          "<div class=\"dim-note\">" + esc(t("user.validatedNote")) + "</div>" +
-          "<textarea id=\"userNote\" class=\"input-box\" maxlength=\"500\" rows=\"3\" placeholder=\"" + esc(t("user.notePlaceholder")) + "\">" + esc((r.user && r.user.note) || "") + "</textarea>" +
-          "<div class=\"r-actions\">" + states + "</div></div>";
-      var pane = R.el("evidencePane");
-      if (pane) pane.innerHTML = evidenceGroups(a.evidence || []);
+      if (S.mode !== "saved") return;
+      S.allItems = (d.opportunities || []).filter(function (r) { return r.category !== "product"; }).map(R.fromRadar).concat(products.map(R.fromProduct));
+      renderAll();
     }).catch(function () {
-      box.innerHTML = "<div class=\"sheet-top\"><b>" + esc(t("card.details")) + "</b><button class=\"close-btn\" onclick=\"closeSheet()\">✕</button></div><div class=\"dim-note\">" + esc(t("details.loadFailed")) + "</div>";
+      S.allItems = products.map(R.fromProduct);
+      renderAll();
     });
   }
 
-  function saveNote(id, st) {
-    var n = R.el("userNote");
-    return setUserState(id, st, n ? n.value : "").then(function () { closeSheet(); });
+  /** Re-fetch whatever is on screen (after a refresh or a change of tab). */
+  function reload() {
+    if (root.currentNav === "saved") return showSaved();
+    if (root.currentNav === "radar") {
+      if (S.category !== "product") return showCategory(S.category);
+      if (typeof window.renderList === "function") window.renderList();
+    }
+    return Promise.resolve();
   }
+
+  /** The language or theme changed: rebuild what was translated into the items, then redraw everything. */
+  function rerender() {
+    R.renderTabs();
+    R.renderRefreshPanel();
+    R.renderThemeButton();
+    R.renderStatusLine();
+    var scan = R.el("scanBtn");
+    if (scan && !scan.disabled) scan.textContent = t("scan.button");
+    if (root.currentNav === "radar" || root.currentNav === "saved") {
+      S.allItems = S.allItems.map(function (i) { return i.src === "radar" ? R.fromRadar(i.raw) : R.fromProduct(i.raw); });
+      if (rx()) { renderToolbar(); drawList(); renderDelta(); renderPane(); renderDecide(); markCurrent(); }
+    }
+  }
+
+  // ---------------------------------------------------------- your own state --
+
+  function userNote(item) {
+    var n = R.el("rxNote");
+    return n && S.selected === item.id ? n.value : ((item.user && item.user.note) || "");
+  }
+
+  /**
+   * Save your state (and note) for a radar item. Clicking the state it already has clears it.
+   * Marks you made are never touched by an update.
+   */
+  function saveUser(item, state, note) {
+    return R.api("/api/v2/opportunities/" + encodeURIComponent(item.id) + "/state", { method: "POST", body: { state: state, note: note } })
+      .then(function (d) {
+        item.user = d.user;
+        item.raw.user = d.user;
+        var gone = (state === "dismissed" && mode() !== "saved") || (mode() === "saved" && (state === "none" || state === "dismissed"));
+        if (gone) {
+          S.allItems = S.allItems.filter(function (i) { return i.id !== item.id; });
+          if (S.selected === item.id) S.selected = null;
+          renderToolbar(); drawList(); ensureSelection();
+        } else {
+          redrawRow(item); renderPane(); renderDecide();
+        }
+        toast(t("user.saved"));
+        return R.refreshOverview();
+      })
+      .catch(function () { toast(t("user.failed")); });
+  }
+
+  // ------------------------------------------------------------------ actions --
+
+  R.actions.select = function (n) { select(n.getAttribute("data-id")); };
+  R.actions.back = function () { setMobileView("list"); };
+  R.actions.more = function () { S.shown += R.PAGE; drawList(); };
+  R.actions["strip-toggle"] = function () { S.stripOpen = !S.stripOpen; renderDelta(); };
+  R.actions.bucket = function (n) { S.filter[S.category] = n.getAttribute("data-bucket"); S.focus = null; S.shown = R.PAGE; renderToolbar(); drawList(); renderDelta(); ensureSelection(); };
+  R.actions.focus = function (n) {
+    var f = n.getAttribute("data-focus");
+    S.focus = S.focus === f ? null : f;
+    S.shown = R.PAGE;
+    renderToolbar(); drawList(); renderDelta(); ensureSelection();
+  };
+  R.actions["focus-clear"] = function () { S.focus = null; S.shown = R.PAGE; renderToolbar(); drawList(); renderDelta(); ensureSelection(); };
+  R.actions["reset-products"] = function () { if (typeof resetAllFilters === "function") resetAllFilters(); };
+  R.actions.mark = function (n) {
+    var item = find(n.getAttribute("data-id"));
+    if (!item || item.src !== "radar") return;
+    var st = n.getAttribute("data-state");
+    saveUser(item, item.user && item.user.state === st ? "none" : st, userNote(item));
+  };
+  R.actions["save-note"] = function (n) {
+    var item = find(n.getAttribute("data-id"));
+    if (item && item.src === "radar") saveUser(item, (item.user && item.user.state) || "none", userNote(item));
+  };
+  R.actions.rate = function (n) { if (typeof rateItem === "function") rateItem(n.getAttribute("data-id"), n.getAttribute("data-rating")); };
+  R.actions.profit = function (n) { if (typeof openProfitSheet === "function") openProfitSheet(n.getAttribute("data-id")); };
+  R.actions.exec = function (n, ev) { if (typeof openExecSheet === "function") openExecSheet(n.getAttribute("data-id"), ev); };
+
+  R.bindings.query = function (n) { S.query = String(n.value || "").slice(0, 80); S.shown = R.PAGE; drawList(); renderDelta(); ensureSelection(); };
+  R.bindings.sort = function (n) { S.sort = SORTS.indexOf(n.value) !== -1 ? n.value : "honesty"; drawList(); ensureSelection(); };
+  R.bindings.mincov = function (n) { var v = Number(n.value); S.minCoverage = COVERAGES.indexOf(v) !== -1 ? v : 0; S.shown = R.PAGE; drawList(); ensureSelection(); };
+  R.bindings.verifyGate = function (n) { var b = R.el("rxVerifyBtn"); if (b) b.disabled = !n.checked; };
+
+  /** Arrow keys move through the list: the reading pane follows the focused row. */
+  R.onKey = function (ev) {
+    if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+    var row = ev.target && ev.target.closest ? ev.target.closest(".rx-row") : null;
+    if (!row) return;
+    var next = ev.key === "ArrowDown" ? row.nextElementSibling : row.previousElementSibling;
+    while (next && !(next.classList && next.classList.contains("rx-row"))) next = ev.key === "ArrowDown" ? next.nextElementSibling : next.previousElementSibling;
+    if (!next) return;
+    ev.preventDefault();
+    next.focus();
+    select(next.getAttribute("data-id"), { quiet: true });
+  };
 
   R.showCategory = showCategory;
   R.showSaved = showSaved;
+  R.renderProducts = renderProducts;
+  R.renderDelta = renderDelta;
   R.reload = reload;
   R.rerender = rerender;
-  R.setFilter = setFilter;
-  R.setQuery = setQuery;
-  R.showMore = showMore;
-  R.setUserState = setUserState;
-  R.saveNote = saveNote;
-  R.openDetails = openDetails;
-  R.cardHtml = cardHtml;
+  R.select = select;
 })(typeof window !== "undefined" ? window : this);

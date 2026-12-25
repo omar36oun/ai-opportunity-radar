@@ -2,7 +2,7 @@
 /**
  * HTTP API for the radar pipeline (AI & tech, business, market trends).
  *
- *   GET  /api/v2/radar/overview            counts per category and status, last refresh report, budgets
+ *   GET  /api/v2/radar/overview            counts per category and status, "what changed" counters, last refresh report, budgets
  *   GET  /api/v2/settings                  tracked topics, switched-off collectors, refresh-on-start
  *   PUT  /api/v2/settings                  validated update of the same
  *   POST /api/v2/opportunities/:id/state   the user's own state (watch / emerging / validated / dismissed + note)
@@ -25,6 +25,32 @@ const { DEFAULT_TOPICS, LANGS, MAX_TOPICS, cleanTopics } = require('./topics');
 const RADAR_CATEGORIES = Object.freeze(['ai-tech', 'business', 'market-trend']);
 const SETTING_KEYS = Object.freeze(['trendTopics', 'disabledCollectors', 'refreshOnStart']);
 
+// Display thresholds only. They decide when the screen shows its "high score, thin evidence" warning;
+// they never change a score, a status or a ranking.
+const HIGH_SCORE = 75;
+const LOW_COVERAGE = 0.5;
+// "What changed" compares against a baseline: the radar as it stood before the latest refresh session.
+// A new session starts when the previous refresh is older than this, so pressing "Update all" twice in a
+// row does not erase the changes the first press revealed.
+const BASELINE_MIN_AGE_MS = 30 * 60 * 1000;
+const SCORE_MOVE = 5;   // a score that moved by at least this many points counts as a change
+// Lower is stronger. Used only to tell an upgrade from a downgrade.
+const STATUS_RANK = Object.freeze({ corroborated: 0, early_signal: 1, no_signal: 2, insufficient_evidence: 3, irrelevant: 4 });
+const SAVED_STATES = Object.freeze(['watch', 'emerging', 'validated']);
+
+// The one number whose history is worth drawing for each kind of entity, in order of preference.
+// Keys are "<source family>.<metric>", exactly as the entity trail stores them.
+const PRIMARY_METRICS = Object.freeze({
+  repo: ['github.stars'], model: ['huggingface.likes'], space: ['huggingface.likes'], package: ['npm.weeklyDownloads'],
+  'pain-point': ['github.reactions', 'stackexchange.votes', 'hacker-news.points'], story: ['hacker-news.points', 'lobsters.score']
+});
+const METRIC_LABELS = Object.freeze({
+  'github.stars': 'GitHub stars', 'huggingface.likes': 'Hugging Face likes', 'npm.weeklyDownloads': 'npm weekly downloads',
+  'github.reactions': 'GitHub issue reactions', 'stackexchange.votes': 'Stack Exchange votes', 'hacker-news.points': 'Hacker News points',
+  'lobsters.score': 'Lobsters score', 'wikipedia.weeklyViews': 'Wikipedia weekly pageviews'
+});
+const DAY_MS = 86400000;
+
 function radarCollectorIds() {
   return registry.COLLECTORS.filter(function (c) { return c.pipeline === 'radar'; }).map(function (c) { return c.id; });
 }
@@ -34,6 +60,84 @@ function csvCell(value) {
   let s = String(value == null ? '' : value);
   if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
   return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+/**
+ * Honesty flags for the screen. A high number on thin evidence is the exact mistake this radar exists
+ * to prevent, so it is flagged. A partial score counts: it is what the card shows when there is no score.
+ */
+function flagsOf(a) {
+  const shown = typeof a.score === 'number' ? a.score : a.partialScore;
+  const high = typeof shown === 'number' && shown >= HIGH_SCORE;
+  return { highScoreLowCoverage: high && typeof a.coverage === 'number' && a.coverage < LOW_COVERAGE };
+}
+
+/**
+ * The history worth drawing for an entity: the daily trail of its primary metric, or the four weekly
+ * pageview sums of a tracked topic. Needs at least two dated points; with fewer there is nothing honest
+ * to draw, so the answer is null and the screen says so instead of inventing a line.
+ * @returns {{metric:string,label:string,points:{date:string|null,value:number}[],baseline?:number}|null}
+ */
+function seriesOf(e) {
+  if (e.category === 'market-trend') {
+    const s = e.signals.find(function (x) { return x.facts && Array.isArray(x.facts.weekly) && x.facts.weekly.length === 4 && x.facts.weekly.every(Number.isFinite); });
+    if (!s) return null;
+    // The four sums are consecutive weeks ending on the last day of data (observedAt).
+    const end = Date.parse(s.observedAt);
+    const points = s.facts.weekly.map(function (v, i) {
+      return { date: Number.isFinite(end) ? new Date(end - (3 - i) * 7 * DAY_MS).toISOString().slice(0, 10) : null, value: v };
+    });
+    const out = { metric: 'wikipedia.weeklyViews', label: METRIC_LABELS['wikipedia.weeklyViews'], points: points };
+    // A reference line is only drawn when it is a known positive number.
+    if (s.metrics && Number.isFinite(s.metrics.baselineWeek) && s.metrics.baselineWeek > 0) out.baseline = Math.round(s.metrics.baselineWeek);
+    return out;
+  }
+  const keys = PRIMARY_METRICS[e.kind] || [];
+  for (let i = 0; i < keys.length; i++) {
+    const points = (e.trail || []).filter(function (t) { return t && t.m && Number.isFinite(t.m[keys[i]]); }).map(function (t) { return { date: t.day, value: t.m[keys[i]] }; });
+    if (points.length >= 2) return { metric: keys[i], label: METRIC_LABELS[keys[i]], points: points };
+  }
+  return null;
+}
+
+/**
+ * What changed for one entity since the baseline. Null when there is nothing to compare with (the very
+ * first run): then nothing is called new, because everything would be.
+ */
+function diffOf(e, a, baseline) {
+  if (!baseline || !baseline.entries) return null;
+  const prev = baseline.entries[e.id];
+  if (!prev) return { isNew: true, previousStatus: null, evidenceChanged: false, changed: false, direction: null, scoreDelta: null, since: baseline.at };
+  const cur = typeof a.score === 'number' ? a.score : a.partialScore;
+  const pr = STATUS_RANK[prev.s];
+  const cr = STATUS_RANK[a.status];
+  const scoreDelta = typeof cur === 'number' && typeof prev.v === 'number' ? Math.round((cur - prev.v) * 10) / 10 : null;
+  const evidenceChanged = prev.s !== a.status;
+  return {
+    isNew: false,
+    previousStatus: prev.s,
+    evidenceChanged: evidenceChanged,
+    // "changed" = the evidence level moved, or the score moved noticeably. It is what the strip counts for watched items.
+    changed: evidenceChanged || (scoreDelta !== null && Math.abs(scoreDelta) >= SCORE_MOVE),
+    direction: pr === undefined || cr === undefined || pr === cr ? null : (cr < pr ? 'up' : 'down'),
+    scoreDelta: scoreDelta,
+    since: baseline.at
+  };
+}
+
+/** Status and shown score of every entity, keyed by id: the reference the next refresh is compared with. */
+function snapshotOf(entities, nowMs) {
+  const ctx = scoring.buildContext(entities, nowMs);
+  const entries = {};
+  entities.forEach(function (e) {
+    const a = scoring.assess(e, nowMs, ctx);
+    entries[e.id] = { s: a.status, v: typeof a.score === 'number' ? a.score : a.partialScore };
+  });
+  return entries;
+}
+
+function emptyDelta() {
+  return { new: 0, upgraded: 0, downgraded: 0, suspicious: 0, watchedChanged: 0 };
 }
 
 function createRadarApi(deps) {
@@ -68,7 +172,7 @@ function createRadarApi(deps) {
     return s ? { weekly: s.facts.weekly, lang: s.facts.lang || 'en', growth: Number.isFinite(s.metrics.weeklyGrowth) ? s.metrics.weeklyGrowth : null } : null;
   }
 
-  function presentRow(e, ctx, withEvidence) {
+  function presentRow(e, ctx, withEvidence, baseline) {
     const a = scoring.assess(e, now(), ctx);
     if (!withEvidence) {
       // List rows stay small: the explanations and evidence ids are fetched with the detail view.
@@ -84,7 +188,8 @@ function createRadarApi(deps) {
       id: e.id, title: e.title, category: e.category, kind: e.kind, summary: e.summary, url: e.url, tags: e.tags,
       firstSeen: e.firstSeen, lastSeen: e.lastSeen, signalCount: e.signals.length,
       sources: e.signals.map(function (s) { return { source: s.source, family: s.family, url: s.url, observedAt: s.observedAt, retrievedAt: s.retrievedAt, kind: s.kind }; }),
-      highlights: highlights(e), trend: trendOf(e), user: e.user, assessment: a
+      highlights: highlights(e), trend: trendOf(e), series: seriesOf(e), flags: flagsOf(a), diff: diffOf(e, a, baseline),
+      user: e.user, assessment: a
     };
   }
 
@@ -94,7 +199,9 @@ function createRadarApi(deps) {
    */
   function rows(query) {
     const q = query || {};
-    const entities = readFull(dbFile).opportunities;
+    const full = readFull(dbFile);
+    const entities = full.opportunities;
+    const baseline = full.settings && full.settings.baseline;
     const ctx = scoring.buildContext(entities, now());
     const text = typeof q.q === 'string' ? q.q.toLowerCase().slice(0, 80) : '';
     let out = entities.filter(function (e) {
@@ -104,7 +211,7 @@ function createRadarApi(deps) {
       if (!q.state && e.user && e.user.state === 'dismissed' && !q.includeDismissed) return false;
       if (text && !(e.title + ' ' + e.summary + ' ' + e.tags.join(' ')).toLowerCase().includes(text)) return false;
       return true;
-    }).map(function (e) { return presentRow(e, ctx, false); });
+    }).map(function (e) { return presentRow(e, ctx, false, baseline); });
     if (q.status) out = out.filter(function (r) { return r.assessment.status === q.status; });
     out.sort(function (a, b) {
       const x = a.assessment.rankScore === null ? -1 : a.assessment.rankScore;
@@ -115,10 +222,11 @@ function createRadarApi(deps) {
   }
 
   function detail(id) {
-    const entities = readFull(dbFile).opportunities;
+    const full = readFull(dbFile);
+    const entities = full.opportunities;
     const e = entities.find(function (x) { return x.id === id; });
     if (!e) return null;
-    const row = presentRow(e, scoring.buildContext(entities, now()), true);
+    const row = presentRow(e, scoring.buildContext(entities, now()), true, full.settings && full.settings.baseline);
     row.signals = e.signals;
     row.trail = e.trail;
     return row;
@@ -130,12 +238,20 @@ function createRadarApi(deps) {
    */
   function applyRadar(full, result) {
     const nowMs = now();
+    // Remember how things stood before this refresh, so the screen can say what changed. Done before the
+    // merge, and only when the previous refresh was a while ago (or there is no baseline yet).
+    const previous = full.settings && full.settings.lastRefresh;
+    let baseline = (full.settings && full.settings.baseline) || null;
+    if (previous && full.opportunities.length && (!baseline || !(nowMs - Date.parse(previous.at) < BASELINE_MIN_AGE_MS))) {
+      baseline = { at: previous.at, entries: snapshotOf(full.opportunities, nowMs) };
+    }
     const merged = resolveEntities(full.opportunities, result.signals, nowMs);
     full.opportunities = merged.entities;
     const byCategory = {};
     RADAR_CATEGORIES.forEach(function (c) { byCategory[c] = merged.entities.filter(function (e) { return e.category === c; }).length; });
     const summary = { ran: true, added: merged.added, updated: merged.updated, dropped: merged.dropped, total: merged.entities.length, byCategory: byCategory, report: result.report };
     full.settings = Object.assign({}, full.settings, { lastRefresh: { at: new Date(nowMs).toISOString(), added: merged.added, updated: merged.updated, dropped: merged.dropped, total: merged.entities.length, byCategory: byCategory, report: result.report } });
+    if (baseline) full.settings.baseline = baseline;
     return summary;
   }
 
@@ -157,20 +273,36 @@ function createRadarApi(deps) {
   router.get('/api/v2/radar/overview', function (req, res) {
     const full = readFull(dbFile);
     const ctx = scoring.buildContext(full.opportunities, now());
+    const baseline = (full.settings && full.settings.baseline) || null;
     const counts = {};
-    RADAR_CATEGORIES.forEach(function (c) { counts[c] = { total: 0 }; });
+    const delta = { hasBaseline: Boolean(baseline), since: baseline ? baseline.at : null, failedSources: 0, categories: {}, total: emptyDelta() };
+    RADAR_CATEGORIES.forEach(function (c) { counts[c] = { total: 0 }; delta.categories[c] = emptyDelta(); });
     full.opportunities.forEach(function (e) {
       const a = scoring.assess(e, now(), ctx);
       const bucket = counts[e.category];
       if (!bucket) return;
       bucket.total++;
       bucket[a.status] = (bucket[a.status] || 0) + 1;
+      if (e.user && e.user.state === 'dismissed') return;   // what you hid is not news
+      const d = diffOf(e, a, baseline);
+      const saved = SAVED_STATES.includes(e.user && e.user.state);
+      [delta.categories[e.category], delta.total].forEach(function (c) {
+        if (flagsOf(a).highScoreLowCoverage) c.suspicious++;
+        if (!d) return;
+        if (d.isNew) c.new++;
+        if (d.direction === 'up') c.upgraded++;
+        if (d.direction === 'down') c.downgraded++;
+        if (saved && d.changed) c.watchedChanged++;
+      });
     });
+    const report = (full.settings && full.settings.lastRefresh && full.settings.lastRefresh.report) || [];
+    delta.failedSources = report.filter(function (r) { return r.status === 'isolated_failure' || r.status === 'budget_exhausted'; }).length;
     res.json({
       ok: true,
       enabled: Boolean(runner),
       refreshing: Boolean(deps.isRefreshing && deps.isRefreshing()),
       counts: counts,
+      delta: delta,
       saved: full.opportunities.filter(function (e) { return ['watch', 'emerging', 'validated'].includes(e.user && e.user.state); }).length,
       lastRefresh: (full.settings && full.settings.lastRefresh) || null,
       budgets: runner ? ['github-search', 'hn', 'huggingface', 'npm', 'lobsters', 'producthunt', 'stackexchange', 'wikipedia'].map(function (k) { return runner.budgets.status(k); }) : [],
@@ -255,4 +387,4 @@ function createRadarApi(deps) {
   return { router: router, rows: rows, detail: detail, applyRadar: applyRadar, collect: collect, settingsOf: settingsOf, RADAR_CATEGORIES: RADAR_CATEGORIES };
 }
 
-module.exports = { createRadarApi, csvCell, RADAR_CATEGORIES };
+module.exports = { createRadarApi, csvCell, RADAR_CATEGORIES, HIGH_SCORE, LOW_COVERAGE, STATUS_RANK, METRIC_LABELS, flagsOf, seriesOf, diffOf, snapshotOf };

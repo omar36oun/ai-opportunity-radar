@@ -157,7 +157,10 @@ test('GET /api/sources and /api/health respond', async () => {
 test('the UI is served', async () => {
   await withServer({}, async ({ base }) => {
     const html = await (await fetch(base + '/')).text();
-    assert.ok(html.includes('AI Opportunity Radar'));
+    // The page carries the Arabic product name (the default language); the English name is served in the dictionary.
+    assert.ok(html.includes('<title>رادار فرص الذكاء الاصطناعي</title>'));
+    const dict = await (await fetch(base + '/i18n.js')).text();
+    assert.ok(dict.includes('"app.title": "AI Opportunity Radar"'));
     const js = await fetch(base + '/shared/profit-calc.js');
     assert.strictEqual(js.status, 200);
   });

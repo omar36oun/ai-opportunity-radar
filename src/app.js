@@ -22,7 +22,7 @@ const executionPackRouter = require('./engine/execution-pack');
 const SEED_PRODUCTS = require('./data/seed-products');
 const { readRaw, readFull, writeAtomic } = require('./db/store');
 const { createRadarRunner } = require('./radar/runner');
-const { createRadarApi, RADAR_CATEGORIES } = require('./radar/api');
+const { createRadarApi, RADAR_CATEGORIES, flagsOf } = require('./radar/api');
 
 const RATINGS = new Set(['winner', 'maybe', 'skip', 'none']);
 
@@ -115,7 +115,7 @@ function createApp(options) {
   function present(p, withEvidence) {
     const assessment = scoring.assess(p, nowFn());
     if (!withEvidence) delete assessment.evidence;
-    return Object.assign({}, p, { assessment: assessment });
+    return Object.assign({}, p, { assessment: assessment, flags: flagsOf(assessment) });
   }
 
   function loadDb() {

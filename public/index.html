@@ -3,11 +3,22 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AI Opportunity Radar</title>
+  <title>رادار فرص الذكاء الاصطناعي</title>
+  <!-- Pick the colour theme before anything is painted, so a dark-mode user never sees a white flash:
+       the saved choice (ph_theme), otherwise the system preference. radar-core.js owns the toggle button. -->
+  <script>
+    (function () {
+      var mode = null;
+      try { mode = localStorage.getItem("ph_theme"); } catch (e) { /* storage blocked: fall back to the system setting */ }
+      if (mode !== "dark" && mode !== "light") mode = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", mode);
+    })();
+  </script>
   <script src="/shared/profit-calc.js"></script>
   <script src="/i18n.js"></script>
   <script src="/i18n-radar.js"></script>
-  <link rel="stylesheet" href="/radar.css" />
+  <script src="/i18n-reasons.js"></script>
+  <script src="/i18n-products.js"></script>
   <style>
     :root {
       --bg: #F5F6F8;
@@ -568,6 +579,10 @@
     .src-row { border-bottom: 1px solid var(--border); padding: 6px 0; font-size: 12.5px; }
     .badge-personal { display: inline-block; font-size: 10.5px; font-weight: 700; background: var(--amber-bg); color: var(--amber); border-radius: 4px; padding: 1px 6px; }
   </style>
+  <!-- These two load AFTER the base styles above on purpose: radar.css holds the workspace layout and
+       theme.css the light/dark colour tokens, and both rely on coming later to override what is here. -->
+  <link rel="stylesheet" href="/radar.css" />
+  <link rel="stylesheet" href="/theme.css" />
 </head>
 <body>
 
@@ -576,20 +591,21 @@
     <div class="container">
       <div class="header-row">
         <div>
-          <h1 class="brand-title">AI Opportunity Radar</h1>
-          <div class="scan-status" id="scanStatusText">جاهز — أداة فحص وربحية المنتجات</div>
+          <h1 class="brand-title" data-i18n="app.name">رادار فرص الذكاء الاصطناعي</h1>
+          <div class="scan-status" id="scanStatusText" data-i18n="lg.ready">جاهز — اضغط «تحديث الكل» ليجمع الرادار الإشارات من المصادر</div>
         </div>
         <div style="display:flex;gap:8px;align-items:center">
           <button class="btn-outline" id="langBtn" onclick="toggleLang()" data-i18n="lang.toggle">English</button>
+          <button class="icon-btn" id="themeBtn" data-act="theme" type="button" data-i18n-aria="theme.label" aria-label="المظهر"></button>
           <button class="btn-primary" id="scanBtn" onclick="runScan()" data-i18n="scan.button">تحديث الكل</button>
         </div>
       </div>
 
-      <nav class="cat-tabs" id="catTabs" aria-label="Opportunity categories"></nav>
+      <nav class="cat-tabs" id="catTabs" data-i18n-aria="cat.aria" aria-label="فئات الفرص"></nav>
 
       <div class="mode-switch" id="modeSwitch">
-        <button class="mode-btn active" id="modeLocalBtn" onclick="setMode('local')">تجارة محلية (₪ COD)</button>
-        <button class="mode-btn" id="modeDropBtn" onclick="setMode('dropship')">دروب شيبينغ عالمي ($)</button>
+        <button class="mode-btn active" id="modeLocalBtn" onclick="setMode('local')" data-i18n="lg.mode.local">تجارة محلية (₪ دفع عند الاستلام)</button>
+        <button class="mode-btn" id="modeDropBtn" onclick="setMode('dropship')" data-i18n="lg.mode.dropship">دروب شيبينغ عالمي ($)</button>
       </div>
     </div>
   </header>
@@ -597,27 +613,32 @@
   <!-- MAIN CONTENT -->
   <main class="main-area">
 
-    <!-- PRACTICAL FILTER BAR -->
+    <!-- WHAT'S NEW SINCE THE LAST UPDATE (AI & Tech, Business, Trends; drawn by radar-view.js) -->
+    <div class="tr-banner" id="trBanner" role="status" hidden></div>
+
+    <section class="rx-delta" id="deltaStrip" aria-live="polite" style="display:none"></section>
+
+    <!-- PRACTICAL FILTER BAR (products) -->
     <section class="filter-bar" id="filterBar">
       <div class="search-row">
-        <input type="text" class="input-box" id="searchInput" placeholder="ابحث عن منتج (مثال: رطوبة، حنفية، كريسماس، car)..." oninput="renderList()" />
+        <input type="text" class="input-box" id="searchInput" data-i18n-placeholder="lg.search.placeholder" placeholder="ابحث عن منتج (مثال: رطوبة، حنفية، كريسماس، سيارة)..." oninput="renderList()" />
         <select class="input-box" id="sortSelect" onchange="renderList()">
           <option value="rank" data-i18n="sort.rank">الترتيب: الأقوى دليلاً</option>
-          <option value="score">الترتيب: الأعلى (مؤشر قديم)</option>
-          <option value="profit">الترتيب: الأعلى ربحاً</option>
-          <option value="sources">الترتيب: الأكثر مصادر مستقلة</option>
-          <option value="newest">الترتيب: الأحدث</option>
+          <option value="score" data-i18n="lg.sort.score">الترتيب: الأعلى (مؤشر قديم)</option>
+          <option value="profit" data-i18n="lg.sort.profit">الترتيب: الأعلى ربحاً</option>
+          <option value="sources" data-i18n="lg.sort.sources">الترتيب: الأكثر مصادر مستقلة</option>
+          <option value="newest" data-i18n="lg.sort.newest">الترتيب: الأحدث</option>
         </select>
-        <button class="btn-outline" onclick="openAdvancedFilters()">فلاتر متقدمة</button>
+        <button class="btn-outline" onclick="openAdvancedFilters()" data-i18n="lg.filters.advanced">فلاتر متقدمة</button>
       </div>
 
       <div class="quick-pills" id="quickPills">
-        <button class="pill active" onclick="setQuickFilter('all', this)">الكل</button>
-        <button class="pill" onclick="setQuickFilter('supported', this)" data-i18n="pill.supported" data-i18n-title="pill.supported.hint" title="Early signal or corroborated by independent sources. Not a validated opportunity.">مدعوم بأدلة</button>
-        <button class="pill" onclick="setQuickFilter('top', this)" title="Legacy: 3 or more adapter hits. Not a validated ranking.">Top (legacy)</button>
-        <button class="pill" onclick="setQuickFilter('profit', this)">High Profit</button>
-        <button class="pill" onclick="setQuickFilter('early', this)">Early</button>
-        <button class="pill" onclick="setQuickFilter('multi', this)" title="At least 2 independent source families">Multi-family</button>
+        <button class="pill active" onclick="setQuickFilter('all', this)" data-i18n="filter.all">الكل</button>
+        <button class="pill" onclick="setQuickFilter('supported', this)" data-i18n="pill.supported" data-i18n-title="pill.supported.hint" title="إشارة مبكرة أو مدعومة بمصادر مستقلة. ليست فرصة مؤكدة.">مدعوم بأدلة</button>
+        <button class="pill" onclick="setQuickFilter('top', this)" data-i18n="lg.pill.top" data-i18n-title="lg.pill.top.hint" title="قديم: ثلاث رصدات أو أكثر من المحوّلات. ليس ترتيباً مُتحقَّقاً منه.">الأعلى (مؤشر قديم)</button>
+        <button class="pill" onclick="setQuickFilter('profit', this)" data-i18n="lg.pill.profit">ربح مرتفع</button>
+        <button class="pill" onclick="setQuickFilter('early', this)" data-i18n="lg.pill.early">مبكر</button>
+        <button class="pill" onclick="setQuickFilter('multi', this)" data-i18n="lg.pill.multi" data-i18n-title="lg.pill.multi.hint" title="عائلتا مصادر مستقلتان على الأقل">عدة عائلات مصادر</button>
       </div>
     </section>
 
@@ -639,30 +660,37 @@
   </div>
 
   <!-- TOAST -->
-  <div class="toast" id="toastBox">تم الحفظ</div>
+  <div class="toast" id="toastBox" data-i18n="user.saved">تم الحفظ</div>
 
   <!-- SIMPLE 4-ITEM NAVIGATION -->
   <nav class="bottom-nav">
-    <button class="nav-btn active" id="navRadar" onclick="setNav('radar')">
-      <span>📦</span>
-      <span>Radar</span>
+    <button class="nav-btn active" id="navRadar" onclick="setNav('radar')" type="button">
+      <span class="nav-ic" data-nav-icon="radar" aria-hidden="true"></span>
+      <span data-i18n="nav.radar">الرادار</span>
     </button>
-    <button class="nav-btn" id="navSaved" onclick="setNav('saved')">
-      <span>🔖</span>
-      <span>Saved</span>
+    <button class="nav-btn" id="navSaved" onclick="setNav('saved')" type="button">
+      <span class="nav-ic" data-nav-icon="saved" aria-hidden="true"></span>
+      <span data-i18n="nav.saved">المحفوظات</span>
     </button>
-    <button class="nav-btn" id="navProfit" onclick="setNav('profit')">
-      <span>🧮</span>
-      <span>Profit</span>
+    <button class="nav-btn" id="navProfit" onclick="setNav('profit')" type="button">
+      <span class="nav-ic" data-nav-icon="profit" aria-hidden="true"></span>
+      <span data-i18n="nav.profit">الربحية</span>
     </button>
-    <button class="nav-btn" id="navSettings" onclick="setNav('settings')">
-      <span>⚙️</span>
-      <span>Settings</span>
+    <button class="nav-btn" id="navSettings" onclick="setNav('settings')" type="button">
+      <span class="nav-ic" data-nav-icon="settings" aria-hidden="true"></span>
+      <span data-i18n="nav.settings">الإعدادات</span>
     </button>
   </nav>
 
+  <!-- app.js first (products, sheets, shared helpers); the radar modules then share one RadarUI namespace,
+       each file adding to it, so the order below is a dependency order. -->
   <script src="/app.js"></script>
+  <script src="/radar-translate.js"></script>
   <script src="/radar-core.js"></script>
+  <script src="/radar-icons.js"></script>
+  <script src="/radar-charts.js"></script>
+  <script src="/radar-rows.js"></script>
+  <script src="/radar-detail.js"></script>
   <script src="/radar-view.js"></script>
   <script src="/radar-settings.js"></script>
   <script>RadarUI.init();</script>

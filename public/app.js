@@ -27,29 +27,39 @@ var savedFilter = "winner";
 // Cost / sell / net figures fall back to configurable default assumptions when a
 // signal carries no price data; the chip makes that visible instead of implying a measured price.
 function priceChipLabel(p) {
-  if (p.priceStatus === "Verified") return "🟢 Verified";
-  if (p.priceStatus === "Estimated") return "🟡 Estimated";
-  return "⚪ Default assumptions";
+  if (p.priceStatus === "Verified") return t("lg.price.verified");
+  if (p.priceStatus === "Estimated") return t("lg.price.estimated");
+  return t("lg.price.default");
 }
 
 function priceChipHint(p) {
-  if (p.priceStatus === "Verified") return "Price detected from a source page";
-  if (p.priceStatus === "Estimated") return "Estimated price; not verified against a live listing";
-  return "No price found in the signal: cost, sell price and net use default assumptions";
+  if (p.priceStatus === "Verified") return t("lg.price.hint.verified");
+  if (p.priceStatus === "Estimated") return t("lg.price.hint.estimated");
+  return t("lg.price.hint.default");
 }
 
 function sampleBadge(p) {
-  return p && p.sample ? " <span class=\"pill\" style=\"font-size:10px;padding:1px 6px;cursor:default\" title=\"Illustrative sample entry: figures are not verified\">Sample</span>" : "";
+  return p && p.sample ? " <span class=\"pill\" style=\"font-size:10px;padding:1px 6px;cursor:default\" title=\"" + esc(t("lg.sample.hint")) + "\">" + esc(t("lg.sample")) + "</span>" : "";
 }
 
 
 // ---- Evidence assessment (product.v2) ----------------------------------------
 // The assessment is derived by the server on every read. The browser only displays it.
 // Every string that originates in feeds or in server-side explanations goes through esc().
+/** The scorers write their explanations in English; on the Arabic screen the known ones are shown in Arabic (i18n-reasons.js). */
+function whyText(list) {
+  return window.RadarReasons ? window.RadarReasons.explainAll(list) : [].concat(list || []).filter(Boolean).join(" ");
+}
+
+/** The legacy engine writes fixed sentences in Arabic (and one in English); show them in the interface language (i18n-products.js). */
+function legacyText(text) {
+  return window.RadarLegacy ? window.RadarLegacy.explain(text) : String(text == null ? "" : text);
+}
+
 function statusHint(a) {
   var key = "status.hint." + a.status;
   var base = t(key);
-  var reasons = (a.statusReasons || []).join(" ");
+  var reasons = whyText(a.statusReasons);
   return (base === key ? "" : base + " ") + reasons;
 }
 
@@ -83,7 +93,7 @@ function assessmentBlock(p) {
       : "<strong class=\"ltr\">" + esc(d.score) + "/100</strong>";
     var note = d.score == null ? d.missingReason : d.explanation;
     return "<div class=\"dim-row\"><span>" + esc(dimLabel(k, d)) + " <small class=\"ltr\" style=\"color:var(--muted)\">(" + Math.round(d.weight * 100) + "%)</small></span>" + val + "</div>" +
-      (note ? "<div class=\"dim-note\" dir=\"auto\">" + esc(note) + "</div>" : "");
+      (note ? "<div class=\"dim-note\" dir=\"auto\">" + esc(whyText(note)) + "</div>" : "");
   }).join("");
   var scoreLine;
   if (a.score != null) scoreLine = esc(t("details.score")) + ": <b class=\"ltr\">" + esc(a.score) + "/100</b> · " + esc(t("card.evidenceRank")) + ": <b class=\"ltr\">" + esc(a.rankScore) + "</b>";
@@ -92,10 +102,11 @@ function assessmentBlock(p) {
   var meta = esc(t("card.coverage")) + ": <b class=\"ltr\">" + Math.round((a.coverage || 0) * 100) + "%</b>" +
     (a.confidence != null ? " · " + esc(t("card.confidence")) + ": <b class=\"ltr\">" + esc(a.confidence) + "/100</b>" : "") +
     " · " + esc(t("details.methodology")) + ": <span class=\"ltr\">" + esc(a.methodology || "—") + "</span>";
-  var verify = (a.verifyNext || []).map(function(v) { return "<li dir=\"auto\">" + esc(v) + "</li>"; }).join("");
+  // Built from the unknown dimensions (not from the server's English "label: reason" strings) so the label is translated too.
+  var verify = (a.missing || []).map(function(m) { return "<li dir=\"auto\"><b>" + esc(dimLabel(m.dimension, m)) + "</b>: " + esc(whyText(m.reason)) + "</li>"; }).join("");
   return "<div class=\"section-block\"><h4>" + esc(t("details.assessment")) + "</h4>" +
     "<div style=\"margin-bottom:6px\">" + statusChip(a) + "</div>" +
-    "<div class=\"dim-note\" dir=\"auto\">" + esc((a.statusReasons || []).join(" ")) + "</div>" +
+    "<div class=\"dim-note\" dir=\"auto\">" + esc(whyText(a.statusReasons)) + "</div>" +
     "<div style=\"font-size:12.5px;margin-bottom:8px\">" + scoreLine + "</div>" +
     "<div style=\"font-size:12px;color:var(--muted);margin-bottom:8px\">" + meta + "</div>" +
     "<div style=\"font-weight:600;font-size:12.5px;margin:6px 0\">" + esc(t("details.dimensions")) + "</div>" + dims +
@@ -108,7 +119,7 @@ function evidenceItem(e) {
   var isAssumption = e.class === "assumption";
   var url = e.provenance && e.provenance.url;
   var link = url && /^https?:\/\//i.test(url)
-    ? " · <a href=\"" + esc(url) + "\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"ltr\">link</a>" : "";
+    ? " · <a href=\"" + esc(url) + "\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"ltr\">" + esc(t("ev.link")) + "</a>" : "";
   var day = function(v) { return v ? esc(String(v).slice(0, 10)) : esc(t("ev.unknownDate")); };
   return "<div class=\"ev-item" + (isAssumption ? " assumption" : "") + "\">" +
     "<span class=\"ev-class" + (isAssumption ? " assumption" : "") + "\">" + esc(t("ev.class." + e.class)) + "</span>" +
@@ -116,7 +127,7 @@ function evidenceItem(e) {
     "<div class=\"ev-meta\">" + esc(t("ev.family")) + ": <span class=\"ltr\">" + esc(e.provenance && e.provenance.family) + "</span> · " +
       esc(t("ev.observedAt")) + ": <span class=\"ltr\">" + day(e.observedAt) + "</span> · " +
       esc(t("ev.retrievedAt")) + ": <span class=\"ltr\">" + day(e.retrievedAt) + "</span>" + link + "</div>" +
-    ((e.limitations && e.limitations.length) ? "<div class=\"ev-meta\">" + esc(t("ev.limitations")) + ": <span dir=\"auto\">" + esc(e.limitations.join(" ")) + "</span></div>" : "") +
+    ((e.limitations && e.limitations.length) ? "<div class=\"ev-meta\">" + esc(t("ev.limitations")) + ": <span dir=\"auto\">" + esc(whyText(e.limitations)) + "</span></div>" : "") +
     (isAssumption ? "<div class=\"ev-meta\">" + esc(t("ev.assumptionNote")) + "</div>" : "") +
   "</div>";
 }
@@ -149,8 +160,12 @@ function toggleLang() {
 
 window.onLangChange = function() {
   closeSheet();
-  if (currentNav === "settings") renderSettings(); else renderList();
+  if (currentNav === "settings") renderSettings();
+  var notice = document.getElementById("viewNotice");
+  if (notice && currentNav === "saved") notice.innerHTML = savedHeaderHtml();
   if (window.RadarUI) { RadarUI.rerender(); if (currentNav === "settings") RadarUI.appendSettings(); }
+  else if (currentNav !== "settings") renderList();
+  if (window.RadarTranslate) window.RadarTranslate.refresh();
 };
 
 // Data sources and methodologies, shown in Settings. Read-only: this is what the server reports.
@@ -162,10 +177,10 @@ function loadSettingsExtras() {
     var rows = (d.collectors || []).map(function(c) {
       var terms = c.license && c.license.termsUrl && /^https?:\/\//i.test(c.license.termsUrl)
         ? " · <a href=\"" + esc(c.license.termsUrl) + "\" target=\"_blank\" rel=\"noopener noreferrer\">" + esc(t("settings.terms")) + "</a>" : "";
-      return "<div class=\"src-row\"><b>" + esc(c.sourceLabel) + "</b> " +
+      return "<div class=\"src-row\"><b title=\"" + esc(c.sourceLabel) + "\">" + esc(RadarLabels.source(c.sourceLabel)) + "</b> " +
         (c.personalUseOnly ? "<span class=\"badge-personal\">" + esc(t("settings.personalOnly")) + "</span> " : "") +
-        "<div class=\"ev-meta\">" + esc(t("settings.status")) + ": " + esc(c.status) + " · " + esc(t("settings.family")) + ": <span class=\"ltr\">" + esc(c.family) + "</span> · " +
-        esc(t("settings.commercial")) + ": " + esc(c.license && c.license.commercialUse) + " · " + esc(t("settings.regions")) + ": " + esc((c.regions || []).join(", ")) + terms + "</div></div>";
+        "<div class=\"ev-meta\">" + esc(t("settings.status")) + ": " + esc(RadarLabels.status(c.status)) + " · " + esc(t("settings.family")) + ": <span class=\"ltr\">" + esc(c.family) + "</span> · " +
+        esc(t("settings.commercial")) + ": " + esc(RadarLabels.commercial(c.license && c.license.commercialUse)) + " · " + esc(t("settings.regions")) + ": " + esc((c.regions || []).map(function(r) { return RadarLabels.region(r); }).join(", ")) + terms + "</div></div>";
     }).join("");
     src.innerHTML = "<h3 style=\"margin:0 0 6px 0\">" + esc(t("settings.sources")) + "</h3>" +
       "<div class=\"dim-note\">" + esc(t("settings.sources.intro")) + (d.commercialMode ? " " + esc(t("settings.commercialMode")) : "") + "</div>" + rows;
@@ -202,9 +217,9 @@ function isVerifiedSafeImageUrl(p) {
 }
 
 function getImageConfidenceLabel(p) {
-  if (!isVerifiedSafeImageUrl(p)) return "⚪ No Verified Image";
-  if (p.imageVerified || p.imageConfidence === "Verified Product Image") return "🟢 Verified Product Image";
-  return "🟡 Source Image";
+  if (!isVerifiedSafeImageUrl(p)) return t("lg.img.label.none");
+  if (p.imageVerified || p.imageConfidence === "Verified Product Image") return t("lg.img.label.verified");
+  return t("lg.img.label.source");
 }
 
 function calcEcon(p) {
@@ -267,16 +282,7 @@ function setNav(tab) {
   } else if (tab === "saved") {
     fb.style.display = "none";
     vn.style.display = "block";
-    vn.innerHTML =
-      "<div class=\"filter-bar\">" +
-        "<div style=\"font-weight:700;margin-bottom:8px\">المنتجات المحفوظة (Saved Products)</div>" +
-        "<div class=\"rate-row\">" +
-          "<button class=\"act-btn " + (savedFilter === "winner" ? "active-winner" : "") + "\" onclick=\"setSavedFilter('winner')\">🔥 أريده</button>" +
-          "<button class=\"act-btn " + (savedFilter === "maybe" ? "active-maybe" : "") + "\" onclick=\"setSavedFilter('maybe')\">🤔 دراسة</button>" +
-          "<button class=\"act-btn " + (savedFilter === "skip" ? "active-skip" : "") + "\" onclick=\"setSavedFilter('skip')\">❌ تخطي</button>" +
-        "</div>" +
-      "</div>";
-    renderList();
+    vn.innerHTML = savedHeaderHtml();
   } else if (tab === "settings") {
     fb.style.display = "none";
     vn.style.display = "none";
@@ -286,6 +292,21 @@ function setNav(tab) {
   if (window.RadarUI) RadarUI.afterNav(tab);
 }
 
+/** The header of the saved view: the title and the three rating filters. */
+function savedHeaderHtml() {
+  var btn = function(key, cls, icon, label) {
+    return "<button class=\"act-btn " + (savedFilter === key ? cls : "") + "\" onclick=\"setSavedFilter('" + key + "')\">" + icon + " " + esc(label) + "</button>";
+  };
+  return "<div class=\"filter-bar\">" +
+    "<div style=\"font-weight:700;margin-bottom:8px\">" + esc(t("lg.saved.title")) + "</div>" +
+    "<div class=\"rate-row\">" +
+      btn("winner", "active-winner", "🔥", t("rating.winner")) +
+      btn("maybe", "active-maybe", "🤔", t("rating.maybe")) +
+      btn("skip", "active-skip", "❌", t("rating.skip")) +
+    "</div>" +
+  "</div>";
+}
+
 function setSavedFilter(sf) {
   savedFilter = sf;
   setNav("saved");
@@ -293,23 +314,26 @@ function setSavedFilter(sf) {
 
 function renderSettings() {
   var grid = document.getElementById("productsGrid");
+  var field = function(label, id, value) {
+    return "<label style=\"font-size:12px\">" + esc(label) + "<input type=\"number\" class=\"input-box\" id=\"" + id + "\" value=\"" + value + "\" /></label>";
+  };
+  var row = "display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px";
   grid.innerHTML =
     "<div class=\"p-card\" style=\"grid-column:1/-1;max-width:560px;padding:16px\">" +
-      "<h3 style=\"margin:0 0 12px 0\">⚙️ إعدادات الحساب الافتراضية</h3>" +
-      "<div style=\"font-weight:600;margin-bottom:6px\">التجارة المحلية (₪ COD)</div>" +
-      "<div style=\"display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px\">" +
-        "<label style=\"font-size:12px\">التوصيل (₪)<input type=\"number\" class=\"input-box\" id=\"sLocShip\" value=\"" + SETTINGS.localShip + "\" /></label>" +
-        "<label style=\"font-size:12px\">إعلان CPA (₪)<input type=\"number\" class=\"input-box\" id=\"sLocCpa\" value=\"" + SETTINGS.localCpa + "\" /></label>" +
-        "<label style=\"font-size:12px\">نسبة الراجع (%)<input type=\"number\" class=\"input-box\" id=\"sLocRet\" value=\"" + SETTINGS.localRet + "\" /></label>" +
+      "<h3 style=\"margin:0 0 12px 0\">⚙️ " + esc(t("lg.set.title")) + "</h3>" +
+      "<div style=\"font-weight:600;margin-bottom:6px\">" + esc(t("lg.set.local")) + "</div>" +
+      "<div style=\"" + row + "\">" +
+        field(t("lg.set.delivery"), "sLocShip", SETTINGS.localShip) +
+        field(t("lg.set.cpa.local"), "sLocCpa", SETTINGS.localCpa) +
+        field(t("lg.set.return"), "sLocRet", SETTINGS.localRet) +
       "</div>" +
-      "<div style=\"font-weight:600;margin-bottom:6px\">الدروب شيبينغ العالمي ($)</div>" +
-      "<div style=\"display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px\">" +
-        "<label style=\"font-size:12px\">الشحن ($)<input type=\"number\" class=\"input-box\" id=\"sGlbShip\" value=\"" + SETTINGS.globalShip + "\" /></label>" +
-        "<label style=\"font-size:12px\">إعلان CPA ($)<input type=\"number\" class=\"input-box\" id=\"sGlbCpa\" value=\"" + SETTINGS.globalCpa + "\" /></label>" +
-        "<label style=\"font-size:12px\">نسبة الراجع (%)<input type=\"number\" class=\"input-box\" id=\"sGlbRet\" value=\"" + SETTINGS.globalRet + "\" /></label>" +
+      "<div style=\"font-weight:600;margin-bottom:6px\">" + esc(t("lg.set.global")) + "</div>" +
+      "<div style=\"" + row + "\">" +
+        field(t("lg.set.shipping"), "sGlbShip", SETTINGS.globalShip) +
+        field(t("lg.set.cpa.global"), "sGlbCpa", SETTINGS.globalCpa) +
+        field(t("lg.set.return"), "sGlbRet", SETTINGS.globalRet) +
       "</div>" +
-      "<label style=\"display:flex;gap:8px;align-items:center;font-size:12.5px;margin-bottom:14px\"><input type=\"checkbox\" id=\"sTranslate\"" + (localStorage.getItem("ph_autotranslate") === "1" ? " checked" : "") + " />ترجمة العناوين تلقائياً عبر Google Translate (يرسل العناوين إلى طرف ثالث)</label>" +
-      "<button class=\"btn-primary\" onclick=\"saveSettings()\">حفظ الإعدادات</button>" +
+      "<button class=\"btn-primary\" onclick=\"saveSettings()\">" + esc(t("lg.set.save")) + "</button>" +
     "</div>" +
     "<div class=\"p-card\" id=\"collectorsBlock\" style=\"grid-column:1/-1;max-width:560px;padding:16px\"></div>" +
     "<div class=\"p-card\" id=\"methodsBlock\" style=\"grid-column:1/-1;max-width:560px;padding:16px\"></div>";
@@ -317,8 +341,6 @@ function renderSettings() {
 }
 
 function saveSettings() {
-  var tr = document.getElementById("sTranslate");
-  if (tr) localStorage.setItem("ph_autotranslate", tr.checked ? "1" : "0");
   SETTINGS.localShip = parseFloat(document.getElementById("sLocShip").value) || 25;
   SETTINGS.localCpa = parseFloat(document.getElementById("sLocCpa").value) || 20;
   SETTINGS.localRet = parseFloat(document.getElementById("sLocRet").value) || 10;
@@ -331,19 +353,23 @@ function saveSettings() {
   localStorage.setItem("ph_ship_global", SETTINGS.globalShip);
   localStorage.setItem("ph_cpa_global", SETTINGS.globalCpa);
   localStorage.setItem("ph_ret_global", SETTINGS.globalRet);
-  toast("تم حفظ الإعدادات");
+  toast(t("lg.set.saved"));
   setNav("radar");
 }
 
 function openAdvancedFilters() {
   var box = document.getElementById("sheetBox");
+  var opt = function(value, key) { return "<option value=\"" + value + "\">" + esc(t(key)) + "</option>"; };
+  var select = function(id, label, options) {
+    return "<label>" + esc(label) + ":<select class=\"input-box\" id=\"" + id + "\">" + options + "</select></label>";
+  };
   box.innerHTML =
-    "<div class=\"sheet-top\"><b>فلاتر متقدمة</b><button class=\"close-btn\" onclick=\"closeSheet()\">✕</button></div>" +
+    "<div class=\"sheet-top\"><b>" + esc(t("lg.af.title")) + "</b>" + closeBtn() + "</div>" +
     "<div style=\"display:grid;gap:10px\">" +
-      "<label>حالة السعر:<select class=\"input-box\" id=\"afPrice\"><option value=\"all\">الكل</option><option value=\"Verified\">سعر مؤكد (Verified)</option><option value=\"Unverified\">غير مؤكد (Unverified)</option></select></label>" +
-      "<label>حالة الصورة:<select class=\"input-box\" id=\"afImg\"><option value=\"all\">الكل</option><option value=\"verified\">بصورة مؤكدة فقط</option><option value=\"none\">بدون صورة مؤكدة</option></select></label>" +
-      "<label>الموسم:<select class=\"input-box\" id=\"afSeason\"><option value=\"all\">الكل</option><option value=\"winter\">الشتاء</option><option value=\"christmas\">الكريسماس والهدايا</option></select></label>" +
-      "<button class=\"btn-primary\" onclick=\"applyAdvFilters()\">تطبيق الفلاتر</button>" +
+      select("afPrice", t("lg.af.price"), opt("all", "filter.all") + opt("Verified", "lg.af.price.verified") + opt("Unverified", "lg.af.price.unverified")) +
+      select("afImg", t("lg.af.image"), opt("all", "filter.all") + opt("verified", "lg.af.image.verified") + opt("none", "lg.af.image.none")) +
+      select("afSeason", t("lg.af.season"), opt("all", "filter.all") + opt("winter", "lg.af.season.winter") + opt("christmas", "lg.af.season.christmas")) +
+      "<button class=\"btn-primary\" onclick=\"applyAdvFilters()\">" + esc(t("lg.af.apply")) + "</button>" +
     "</div>";
   document.getElementById("afPrice").value = advFilter.priceStatus;
   document.getElementById("afImg").value = advFilter.imageStatus;
@@ -362,14 +388,14 @@ function applyAdvFilters() {
 function handleImgError(imgEl) {
   var parent = imgEl.parentNode;
   if (!parent) return;
-  parent.innerHTML = "<div class=\"no-image-placeholder\"><span class=\"box-icon\">📦</span><span class=\"no-img-text\">No verified image</span></div>";
+  parent.innerHTML = "<div class=\"no-image-placeholder\"><span class=\"box-icon\">📦</span><span class=\"no-img-text\">" + esc(t("lg.img.none")) + "</span></div>";
 }
 
-function renderList() {
-  if (currentNav === "settings") return;
-  var grid = document.getElementById("productsGrid");
-  if (!grid) return;
-
+/**
+ * The products the current filters and sort show. Pure: it draws nothing, so the product list, the
+ * saved view and the tests all ask the same question. In the saved view it returns the products you rated.
+ */
+function visibleProducts() {
   var q = ((document.getElementById("searchInput") && document.getElementById("searchInput").value) || "").trim().toLowerCase();
   var sortBy = (document.getElementById("sortSelect") && document.getElementById("sortSelect").value) || "rank";
 
@@ -414,69 +440,17 @@ function renderList() {
     return (b.crossSourceConfidence || 0) - (a.crossSourceConfidence || 0);
   });
 
-  if (list.length === 0) {
-    grid.innerHTML =
-      "<div class=\"p-card\" style=\"grid-column:1/-1;padding:32px;text-align:center\">" +
-        "<div style=\"font-size:24px;margin-bottom:6px\">📦</div>" +
-        "<b>لا توجد منتجات مطابقة للفلتر الحالي</b>" +
-        "<p style=\"color:var(--muted);font-size:13px;margin:6px 0 12px 0\">جرّب تغيير الفلتر أو اضغط تحديث المصادر.</p>" +
-        "<button class=\"btn-outline\" onclick=\"resetAllFilters()\">إعادة ضبط الفلاتر</button>" +
-      "</div>";
-    return;
-  }
-
-  grid.innerHTML = list.map(productRow).join("");
+  return list;
 }
 
 /**
- * Thumbnail of a product row, in order of honesty: a verified product image; otherwise the logo
- * (favicon) of the site the signal came from, drawn small and labelled as illustrative; otherwise
- * a letter. A logo is never presented as the product's picture.
+ * Draw the products. The rows, the reading pane and the decision column are the radar workspace
+ * (radar-view.js); this only decides WHICH products to hand to it.
  */
-function thumbHtml(p) {
-  if (isVerifiedSafeImageUrl(p)) {
-    return "<img class=\"thumb\" src=\"" + esc(p.imageUrl) + "\" loading=\"lazy\" alt=\"\" onerror=\"thumbFallback(this)\" />";
-  }
-  var dom = String(p.domain || ((p.sources && p.sources[0] && p.sources[0].domain) || "")).replace(/[^a-z0-9.-]/gi, "");
-  var letter = esc(String(p.title || "?").charAt(0).toUpperCase());
-  var fav = dom ? "<img class=\"thumb logo\" src=\"https://" + esc(dom) + "/favicon.ico\" alt=\"\" referrerpolicy=\"no-referrer\" title=\"" + esc(dom) + " (logo of the source, illustrative)\" onerror=\"thumbFallback(this)\" />" : "";
-  return fav + "<span class=\"thumb letter\"" + (dom ? " style=\"display:none\"" : "") + ">" + letter + "</span>";
-}
-
-function thumbFallback(img) {
-  img.style.display = "none";
-  var next = img.nextElementSibling;
-  if (next) next.style.display = "";
-}
-
-/** One compact row per product: what it is, how strong the evidence is, where it came from, what to do. */
-function productRow(p) {
-  var a = p.assessment || {};
-  var src = (p.sources || []).map(function(s) { return s.source; }).filter(function(x, i, l) { return x && l.indexOf(x) === i; }).slice(0, 3).join(" · ");
-  var seen = String(p.lastSeen || p.firstSeen || "").slice(0, 10);
-  var isLoc = p.mode === "local";
-  var net = isLoc ? ("₪" + p.netProfitNum) : ("$" + p.netProfitNum);
-  var id = esc(p.id);
-  return "<article class=\"p-row\">" +
-    "<div class=\"p-thumb\" onclick=\"openDetailsSheet('" + id + "')\">" + thumbHtml(p) + "</div>" +
-    "<div class=\"p-main\" onclick=\"openDetailsSheet('" + id + "')\">" +
-      "<div class=\"p-line1\">" + statusChip(a) + sampleBadge(p) + "</div>" +
-      "<h3 class=\"p-title-ar\" dir=\"auto\">" + esc(p.titleAr || p.title) + "</h3>" +
-      "<div class=\"p-facts\">" +
-        (a.rankScore != null ? "<span>" + esc(t("card.evidenceRank")) + " <b class=\"ltr\">" + esc(a.rankScore) + "</b></span>" : "") +
-        "<span>" + esc(t("card.families")) + " <b class=\"ltr\">" + (p.familyCount || 1) + "</b></span>" +
-        (seen ? "<span class=\"ltr\">" + esc(seen) + "</span>" : "") +
-        (src ? "<span dir=\"auto\">" + esc(src) + "</span>" : "") +
-        "<span title=\"" + esc(t("row.netHint")) + "\">" + esc(t("row.net")) + " <b class=\"ltr\">" + esc(net) + "</b> " + priceChipLabel(p) + "</span>" +
-      "</div>" +
-    "</div>" +
-    "<div class=\"p-side\">" +
-      "<button class=\"act-btn " + (p.rating === "winner" ? "active-winner" : "") + "\" onclick=\"rateItem('" + id + "', 'winner', event)\">🔥</button>" +
-      "<button class=\"act-btn " + (p.rating === "maybe" ? "active-maybe" : "") + "\" onclick=\"rateItem('" + id + "', 'maybe', event)\">🤔</button>" +
-      "<button class=\"act-btn " + (p.rating === "skip" ? "active-skip" : "") + "\" onclick=\"rateItem('" + id + "', 'skip', event)\">❌</button>" +
-      "<button class=\"btn-outline\" onclick=\"openExecSheet('" + id + "', event)\">🚀</button>" +
-    "</div>" +
-  "</article>";
+function renderList() {
+  if (currentNav === "settings" || !window.RadarUI) return;
+  if (currentNav === "saved") { RadarUI.showSaved(); return; }
+  RadarUI.renderProducts(visibleProducts());
 }
 
 function resetAllFilters() {
@@ -497,7 +471,7 @@ function rateItem(id, val, e) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ id: id, rating: item.rating })
   }).catch(function() {});
-  toast("تم تحديث التقييم");
+  toast(t("lg.toast.rated"));
   renderList();
 }
 
@@ -508,81 +482,94 @@ function copySummary(id, e) {
   calcEcon(p);
   var isLoc = p.mode === "local";
   var txt = [
-    "المنتج: " + (p.titleAr || p.title),
-    "الاسم الإنجليزي: " + p.title,
-    "التكلفة: " + (p.costUsd || "غير مؤكد") + " | البيع: " + (isLoc ? p.sellLocal : p.sellGlobal) + " | الصافي: " + (isLoc ? ("₪" + p.netProfitNum) : ("$" + p.netProfitNum)),
-    "عائلات المصادر المستقلة: " + (p.familyCount || 1) + " (مرات الرصد: " + (p.sourceCount || 1) + ")",
-    "المشكلة: " + (p.problem || ""),
-    "الحل: " + (p.solution || "")
+    t("lg.cp.product") + ": " + (p.titleAr || p.title),
+    t("lg.cp.original") + ": " + p.title,
+    t("lg.cp.cost") + ": " + (p.costUsd || t("lg.cp.unverified")) + " | " + t("lg.cp.sell") + ": " + (isLoc ? p.sellLocal : p.sellGlobal) + " | " + t("lg.cp.net") + ": " + (isLoc ? ("₪" + p.netProfitNum) : ("$" + p.netProfitNum)),
+    t("lg.cp.families") + ": " + (p.familyCount || 1) + " (" + t("lg.cp.hits") + ": " + (p.sourceCount || 1) + ")",
+    t("lg.cp.problem") + ": " + (p.problem || ""),
+    t("lg.cp.solution") + ": " + (p.solution || "")
   ].join(NL);
-  navigator.clipboard.writeText(txt).then(function() { toast("تم نسخ ملخص المنتج"); });
+  navigator.clipboard.writeText(txt).then(function() { toast(t("lg.cp.copied")); });
 }
 
-// Simplified Product Details Bottom Sheet:
-// Order: Product Image -> Product Name -> Opportunity Score -> Profit -> Sources -> 6 Factors -> Evidence -> Actions
-function openDetailsSheet(id) {
-  var p = products.find(function(x) { return x.id === id; });
-  if (!p) return;
+/**
+ * The product sections shared by the details sheet and the reading pane: the evidence assessment, the
+ * legacy heuristic (labelled as unvalidated), the price figures (labelled as measured or assumed), the
+ * sources with search links, the legacy factors, and the free-text evidence.
+ */
+function productSections(p) {
   calcEcon(p);
   var isLoc = p.mode === "local";
-  var hasImg = isVerifiedSafeImageUrl(p);
-  var imgConfLabel = getImageConfidenceLabel(p);
-
-  var imgBlock = hasImg
-    ? "<div class=\"p-image-wrap\" style=\"border:1px solid var(--border);border-radius:8px;margin-bottom:10px\"><img src=\"" + esc(p.imageUrl) + "\" onerror=\"handleImgError(this)\" /><span class=\"img-conf-tag\">" + imgConfLabel + "</span></div>"
-    : "<div class=\"p-image-wrap\" style=\"height:120px;border:1px solid var(--border);border-radius:8px;margin-bottom:10px\"><div class=\"no-image-placeholder\"><span class=\"box-icon\">📦</span><span class=\"no-img-text\">No verified image (" + imgConfLabel + ")</span></div></div>";
-
   var scoreVal = (p.sixRules && p.sixRules.overallScore != null) ? p.sixRules.overallScore : null;
   var costDisp = p.costUsd || (isLoc ? ("₪" + (p.supplierCostNum || 38)) : ("$" + (p.supplierCostNum || 12)));
   var sellDisp = isLoc ? ("₪" + (p.sellPriceNum || 159)) : ("$" + (p.sellPriceNum || 49.99));
   var netDisp = isLoc ? ("₪" + p.netProfitNum) : ("$" + p.netProfitNum);
 
   var sourcesList = (p.sources || []).map(function(s) {
-    return "<li><b>" + esc(s.source) + ":</b> " + esc(s.title) + " <span class=\"ltr\" style=\"color:var(--muted)\">(" + esc((s.observedAt || s.timestamp || "").slice(0, 10)) + (s.family ? ", " + esc(s.family) : "") + ")</span></li>";
+    return "<li dir=\"auto\"><b title=\"" + esc(s.source) + "\">" + esc(RadarLabels.source(s.source)) + ":</b> <span dir=\"auto\" data-source-text>" + esc(s.title) + "</span> <span class=\"ltr\" style=\"color:var(--muted)\">(" + esc((s.observedAt || s.timestamp || "").slice(0, 10)) + (s.family ? ", " + esc(s.family) : "") + ")</span></li>";
   }).join("");
 
   var factorMap = (p.sixRules && p.sixRules.factors) || {};
-  var factors = Object.keys(factorMap).map(function(k) {
+  var factors = Object.keys(factorMap).map(function(k, idx) {
     var f = factorMap[k];
-    return "<div class=\"factor-row\" title=\"" + esc(f.explanation) + "\"><span>" + esc(f.label) + "</span><strong class=\"ltr\">" + esc(f.score) + "/100</strong></div>" +
-      "<div style=\"font-size:11.5px;color:var(--muted);margin:0 0 8px 0\">" + esc(f.explanation) + "</div>";
+    var label = window.RadarLegacy ? window.RadarLegacy.factorLabel(k, idx, f.label) : f.label;
+    var why = legacyText(f.explanation);
+    return "<div class=\"factor-row\" title=\"" + esc(why) + "\"><span>" + esc(label) + "</span><strong class=\"ltr\">" + esc(f.score) + "/100</strong></div>" +
+      "<div style=\"font-size:11.5px;color:var(--muted);margin:0 0 8px 0\" dir=\"auto\">" + esc(why) + "</div>";
   }).join("");
 
-  var evidenceList = (p.evidence || ["تمت مطابقة الإشارة عبر محرك المصادر"]).map(function(ev) {
-    return "<li>" + esc(ev) + "</li>";
+  var evidenceList = (p.evidence || [t("lg.ev.default")]).map(function(ev) {
+    return "<li dir=\"auto\">" + esc(legacyText(ev)) + "</li>";
   }).join("");
 
   var q = encodeURIComponent(p.searchQuery || p.title);
 
+  return assessmentBlock(p) +
+    "<div class=\"section-block\"><h4>" + esc(t("lg.sec.legacy")) + ": <span class=\"ltr\">" + (scoreVal == null ? "—" : scoreVal + "/100") + "</span></h4><div style=\"font-size:12.5px;color:var(--muted)\">" + esc(p.problem || "") + "</div></div>" +
+    "<div class=\"section-block\"><h4>" + esc(t("lg.sec.profit")) + "</h4>" +
+      "<div class=\"dim-note\" title=\"" + esc(priceChipHint(p)) + "\">" + esc(priceChipLabel(p)) + " — " + esc(priceChipHint(p)) + "</div>" +
+      "<div class=\"price-profit-row\" style=\"margin-bottom:0\">" +
+        "<div class=\"pp-item\"><small>" + esc(t("lg.pp.cost")) + "</small><strong class=\"ltr\">" + costDisp + "</strong></div>" +
+        "<div class=\"pp-item\"><small>" + esc(t("lg.pp.sell")) + "</small><strong class=\"ltr\">" + sellDisp + "</strong></div>" +
+        "<div class=\"pp-item net\"><small>" + esc(t("lg.pp.net")) + "</small><strong class=\"ltr\">" + netDisp + "</strong></div>" +
+      "</div>" +
+    "</div>" +
+    "<div class=\"section-block\"><h4>" + esc(t("lg.sec.sources", { families: p.familyCount || 1, hits: p.sourceCount || 1 })) + "</h4><ul style=\"margin:0;padding-inline-start:18px;font-size:12.5px\">" + sourcesList + "</ul>" +
+      "<div style=\"display:flex;gap:6px;flex-wrap:wrap;margin-top:8px\">" +
+        "<a class=\"pill\" style=\"text-decoration:none\" target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://www.aliexpress.com/w/wholesale-" + q.replace(/%20/g, "-") + ".html\">AliExpress</a>" +
+        "<a class=\"pill\" style=\"text-decoration:none\" target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://www.alibaba.com/trade/search?SearchText=" + q + "\">Alibaba</a>" +
+        "<a class=\"pill\" style=\"text-decoration:none\" target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://www.amazon.com/s?k=" + q + "\">Amazon</a>" +
+        "<a class=\"pill\" style=\"text-decoration:none\" target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=ALL&q=" + q + "\">" + esc(t("lg.link.metaAds")) + "</a>" +
+      "</div>" +
+    "</div>" +
+    "<div class=\"section-block\"><h4>" + esc(t("lg.sec.factors")) + "</h4>" + factors + "</div>" +
+    "<div class=\"section-block\"><h4>" + esc(t("lg.sec.evidence")) + "</h4><ul style=\"margin:0;padding-inline-start:18px;font-size:12.5px\">" + evidenceList + "</ul></div>";
+}
+
+// Product details as a bottom sheet (the Saved view and older links still use it):
+// Product Image -> Name -> the sections above -> Actions.
+function openDetailsSheet(id) {
+  var p = products.find(function(x) { return x.id === id; });
+  if (!p) return;
+  var hasImg = isVerifiedSafeImageUrl(p);
+  var imgConfLabel = getImageConfidenceLabel(p);
+
+  var imgBlock = hasImg
+    ? "<div class=\"p-image-wrap\" style=\"border:1px solid var(--border);border-radius:8px;margin-bottom:10px\"><img src=\"" + esc(p.imageUrl) + "\" onerror=\"handleImgError(this)\" /><span class=\"img-conf-tag\">" + esc(imgConfLabel) + "</span></div>"
+    : "<div class=\"p-image-wrap\" style=\"height:120px;border:1px solid var(--border);border-radius:8px;margin-bottom:10px\"><div class=\"no-image-placeholder\"><span class=\"box-icon\">📦</span><span class=\"no-img-text\">" + esc(t("lg.img.none")) + " (" + esc(imgConfLabel) + ")</span></div></div>";
+
+  var body = productSections(p);
   setTimeout(function() { loadEvidencePane(p.id); }, 0);
   var box = document.getElementById("sheetBox");
   box.innerHTML =
-    "<div class=\"sheet-top\"><b>تفاصيل المنتج والأدلة</b><button class=\"close-btn\" onclick=\"closeSheet()\">✕</button></div>" +
+    "<div class=\"sheet-top\"><b>" + esc(t("lg.d.title")) + "</b>" + closeBtn() + "</div>" +
     imgBlock +
     "<h3 style=\"margin:0 0 4px 0;font-size:16px\">" + esc(p.titleAr || p.title) + "</h3>" + sampleBadge(p) +
     "<div class=\"ltr\" style=\"font-size:12px;color:var(--muted);margin-bottom:10px\">" + esc(p.title) + "</div>" +
-    assessmentBlock(p) +
-    "<div class=\"section-block\"><h4>Legacy heuristic score (not validated): <span class=\"ltr\">" + (scoreVal == null ? "—" : scoreVal + "/100") + "</span></h4><div style=\"font-size:12.5px;color:var(--muted)\">" + esc(p.problem || "") + "</div></div>" +
-    "<div class=\"section-block\"><h4>Profit Summary</h4>" +
-      "<div class=\"price-profit-row\" style=\"margin-bottom:0\">" +
-        "<div class=\"pp-item\"><small>Cost</small><strong class=\"ltr\">" + costDisp + "</strong></div>" +
-        "<div class=\"pp-item\"><small>Sell</small><strong class=\"ltr\">" + sellDisp + "</strong></div>" +
-        "<div class=\"pp-item net\"><small>Net Profit</small><strong class=\"ltr\">" + netDisp + "</strong></div>" +
-      "</div>" +
-    "</div>" +
-    "<div class=\"section-block\"><h4>Sources (" + (p.familyCount || 1) + " independent families, " + (p.sourceCount || 1) + " adapter hits)</h4><ul style=\"margin:0;padding-right:18px;font-size:12.5px\">" + sourcesList + "</ul>" +
-      "<div style=\"display:flex;gap:6px;flex-wrap:wrap;margin-top:8px\">" +
-        "<a class=\"pill\" style=\"text-decoration:none\" target=\"_blank\" href=\"https://www.aliexpress.com/w/wholesale-" + q.replace(/%20/g, "-") + ".html\">AliExpress</a>" +
-        "<a class=\"pill\" style=\"text-decoration:none\" target=\"_blank\" href=\"https://www.alibaba.com/trade/search?SearchText=" + q + "\">Alibaba</a>" +
-        "<a class=\"pill\" style=\"text-decoration:none\" target=\"_blank\" href=\"https://www.amazon.com/s?k=" + q + "\">Amazon</a>" +
-        "<a class=\"pill\" style=\"text-decoration:none\" target=\"_blank\" href=\"https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=ALL&q=" + q + "\">Meta Ads</a>" +
-      "</div>" +
-    "</div>" +
-    "<div class=\"section-block\"><h4>6 Factors (legacy product.v1 heuristics)</h4>" + factors + "</div>" +
-    "<div class=\"section-block\"><h4>Evidence & Verification</h4><ul style=\"margin:0;padding-right:18px;font-size:12.5px\">" + evidenceList + "</ul></div>" +
+    body +
     "<div style=\"display:grid;grid-template-columns:1fr 1fr;gap:8px\">" +
-      "<button class=\"btn-outline\" onclick=\"openProfitSheet('" + esc(p.id) + "')\">🧮 حاسبة الربح</button>" +
-      "<button class=\"btn-primary\" onclick=\"openExecSheet('" + esc(p.id) + "')\">🚀 جهّز البيع</button>" +
+      "<button class=\"btn-outline\" onclick=\"openProfitSheet('" + esc(p.id) + "')\">🧮 " + esc(t("decide.profit")) + "</button>" +
+      "<button class=\"btn-primary\" onclick=\"openExecSheet('" + esc(p.id) + "')\">🚀 " + esc(t("decide.exec")) + "</button>" +
     "</div>";
 
   document.getElementById("sheetBackdrop").classList.add("open");
@@ -608,27 +595,27 @@ function openProfitSheet(id) {
 
   var box = document.getElementById("sheetBox");
   box.innerHTML =
-    "<div class=\"sheet-top\"><b>🧮 حاسبة الربح والتعادل (" + cur + ")</b><button class=\"close-btn\" onclick=\"closeSheet()\">✕</button></div>" +
+    "<div class=\"sheet-top\"><b>🧮 " + esc(t("lg.ps.title", { cur: cur })) + "</b>" + closeBtn() + "</div>" +
     "<div style=\"font-weight:700;margin-bottom:10px\">" + esc(p.titleAr || p.title) + "</div>" +
     "<div id=\"pOutTop\"></div>" +
     "<div style=\"display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0\" id=\"pInputs\"></div>" +
     "<div id=\"pOutBottom\"></div>" +
-    "<button class=\"btn-primary\" style=\"width:100%;margin-top:10px\" onclick=\"openExecSheet('" + esc(p.id) + "')\">🚀 جهّز البيع لهذا المنتج</button>";
+    "<button class=\"btn-primary\" style=\"width:100%;margin-top:10px\" onclick=\"openExecSheet('" + esc(p.id) + "')\">🚀 " + esc(t("lg.ps.exec")) + "</button>";
 
   var fields = [
-    ["supplierCost", "تكلفة المنتج (" + cur + ")"],
-    ["sellingPrice", "سعر البيع (" + cur + ")"],
-    ["shippingCost", "تكلفة التوصيل (" + cur + ")"],
-    ["adCpa", "إعلان CPA (" + cur + ")"],
-    ["returnRate", "نسبة الراجع (%)"],
-    ["bundleQuantity", "عدد القطع بالطلب"]
+    ["supplierCost", t("lg.ps.cost", { cur: cur })],
+    ["sellingPrice", t("lg.ps.price", { cur: cur })],
+    ["shippingCost", t("lg.ps.shipping", { cur: cur })],
+    ["adCpa", t("lg.ps.cpa", { cur: cur })],
+    ["returnRate", t("lg.ps.return")],
+    ["bundleQuantity", t("lg.ps.bundle")]
   ];
   var inpWrap = document.getElementById("pInputs");
   fields.forEach(function(f) {
     var k = f[0], lbl = f[1];
     var l = document.createElement("label");
     l.style.fontSize = "12px";
-    l.innerHTML = lbl + "<input type=\"number\" step=\"any\" dir=\"ltr\" class=\"input-box\" value=\"" + window._pState[k] + "\" />";
+    l.innerHTML = esc(lbl) + "<input type=\"number\" step=\"any\" dir=\"ltr\" class=\"input-box\" value=\"" + window._pState[k] + "\" />";
     l.querySelector("input").oninput = function(ev) {
       window._pState[k] = parseFloat(ev.target.value) || 0;
       drawProfit(cur);
@@ -644,13 +631,13 @@ function drawProfit(cur) {
   var r = window.ProfitCalc.calculateProfit(window._pState);
   document.getElementById("pOutTop").innerHTML =
     "<div class=\"price-profit-row\">" +
-      "<div class=\"pp-item\"><small>الإيراد</small><strong class=\"ltr\">" + cur + r.grossRevenue + "</strong></div>" +
-      "<div class=\"pp-item\"><small>التكاليف</small><strong class=\"ltr\">" + cur + r.totalExpectedCosts + "</strong></div>" +
-      "<div class=\"pp-item net\"><small>صافي الربح/طلب</small><strong class=\"ltr\">" + cur + r.netProfitPerOrder + "</strong></div>" +
+      "<div class=\"pp-item\"><small>" + esc(t("lg.ps.revenue")) + "</small><strong class=\"ltr\">" + cur + r.grossRevenue + "</strong></div>" +
+      "<div class=\"pp-item\"><small>" + esc(t("lg.ps.costs")) + "</small><strong class=\"ltr\">" + cur + r.totalExpectedCosts + "</strong></div>" +
+      "<div class=\"pp-item net\"><small>" + esc(t("lg.ps.net")) + "</small><strong class=\"ltr\">" + cur + r.netProfitPerOrder + "</strong></div>" +
     "</div>";
   document.getElementById("pOutBottom").innerHTML =
     "<div class=\"section-block\" style=\"margin-bottom:0;font-size:12.5px\">" +
-      "سعر التعادل: <b class=\"ltr\">" + cur + r.breakEvenPrice + "</b> | أقصى CPA مسموح: <b class=\"ltr\">" + cur + r.maxAllowableCpa + "</b> | الهامش الصافي: <b class=\"ltr\">" + r.netMargin + "%</b>" +
+      esc(t("lg.ps.breakeven")) + ": <b class=\"ltr\">" + cur + r.breakEvenPrice + "</b> | " + esc(t("lg.ps.maxCpa")) + ": <b class=\"ltr\">" + cur + r.maxAllowableCpa + "</b> | " + esc(t("lg.ps.margin")) + ": <b class=\"ltr\">" + r.netMargin + "%</b>" +
     "</div>";
 }
 
@@ -661,13 +648,13 @@ function openExecSheet(id, e) {
 
   var box = document.getElementById("sheetBox");
   box.innerHTML =
-    "<div class=\"sheet-top\"><b>🚀 تجهيز البيع (إعلان / فيديو / صفحة هبوط)</b><button class=\"close-btn\" onclick=\"closeSheet()\">✕</button></div>" +
+    "<div class=\"sheet-top\"><b>🚀 " + esc(t("lg.ex.title")) + "</b>" + closeBtn() + "</div>" +
     "<div style=\"display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px\">" +
-      "<button class=\"pill active\" id=\"tabAdBtn\" onclick=\"showExecTab('ad')\">الإعلان (AD)</button>" +
-      "<button class=\"pill\" id=\"tabVidBtn\" onclick=\"showExecTab('video')\">فيديو 15 ثانية</button>" +
-      "<button class=\"pill\" id=\"tabLpBtn\" onclick=\"showExecTab('landing')\">صفحة الهبوط</button>" +
+      "<button class=\"pill active\" id=\"tabAdBtn\" onclick=\"showExecTab('ad')\">" + esc(t("lg.ex.tab.ad")) + "</button>" +
+      "<button class=\"pill\" id=\"tabVidBtn\" onclick=\"showExecTab('video')\">" + esc(t("lg.ex.tab.video")) + "</button>" +
+      "<button class=\"pill\" id=\"tabLpBtn\" onclick=\"showExecTab('landing')\">" + esc(t("lg.ex.tab.landing")) + "</button>" +
     "</div>" +
-    "<div id=\"execOut\" style=\"padding:16px;text-align:center;color:var(--muted)\">جاري تجهيز النصوص...</div>";
+    "<div id=\"execOut\" style=\"padding:16px;text-align:center;color:var(--muted)\">" + esc(t("lg.ex.loading")) + "</div>";
 
   document.getElementById("sheetBackdrop").classList.add("open");
 
@@ -690,65 +677,62 @@ function openExecSheet(id, e) {
     showExecTab("ad");
   })
   .catch(function() {
-    document.getElementById("execOut").textContent = "تعذر تحميل الحقيبة، حاول مرة أخرى.";
+    document.getElementById("execOut").textContent = t("lg.ex.failed");
   });
 }
 
-function showExecTab(t) {
+/** The "copy" button of a sales-pack tab; kind is ad, video or landing. */
+function copyButton(kind) {
+  return "<button class=\"btn-outline\" style=\"width:100%;margin-bottom:8px\" onclick=\"copyActive('" + kind + "')\">📋 " + esc(t("lg.ex.copy." + kind)) + "</button>";
+}
+
+/** Copy the text of the open sales-pack tab, then confirm (or fail) in the interface language. */
+function copyActive(kind) {
+  navigator.clipboard.writeText(window._activeCopy || "").then(
+    function() { toast(t("lg.ex.copied." + kind)); },
+    function() { toast(t("lg.cp.failed")); }
+  );
+}
+
+function showExecTab(tab) {
   var pack = window._execPack;
   if (!pack) return;
-  document.getElementById("tabAdBtn").className = "pill" + (t === "ad" ? " active" : "");
-  document.getElementById("tabVidBtn").className = "pill" + (t === "video" ? " active" : "");
-  document.getElementById("tabLpBtn").className = "pill" + (t === "landing" ? " active" : "");
+  document.getElementById("tabAdBtn").className = "pill" + (tab === "ad" ? " active" : "");
+  document.getElementById("tabVidBtn").className = "pill" + (tab === "video" ? " active" : "");
+  document.getElementById("tabLpBtn").className = "pill" + (tab === "landing" ? " active" : "");
 
   var out = document.getElementById("execOut");
-  out.style.textAlign = "right";
+  out.style.textAlign = "start";
   out.style.color = "var(--text)";
   out.style.padding = "0";
 
-  if (t === "ad") {
+  // The texts themselves are generated content (the server's sales pack): shown as received, never translated here.
+  if (tab === "ad") {
     var ad = pack.ad || {};
-    var txt = "الهوكات:" + NL + (ad.hooks || []).join(NL) + NL + NL + (ad.primaryText || "") + NL + NL + (ad.headline || "") + " | " + (ad.cta || "");
+    var txt = t("lg.ex.hooks") + ":" + NL + (ad.hooks || []).join(NL) + NL + NL + (ad.primaryText || "") + NL + NL + (ad.headline || "") + " | " + (ad.cta || "");
     window._activeCopy = txt;
-    out.innerHTML =
-      "<button class=\"btn-outline\" style=\"width:100%;margin-bottom:8px\" onclick=\"navigator.clipboard.writeText(window._activeCopy);toast('تم نسخ الإعلان')\">📋 نسخ الإعلان بالكامل</button>" +
-      "<div class=\"section-block\" style=\"white-space:pre-wrap;font-size:13px\">" + esc(txt) + "</div>";
-  } else if (t === "video") {
+    out.innerHTML = copyButton("ad") + "<div class=\"section-block\" dir=\"auto\" style=\"white-space:pre-wrap;font-size:13px\">" + esc(txt) + "</div>";
+  } else if (tab === "video") {
     var v = (pack.video15s || []).map(function(b) {
-      return "[" + b.time + "] " + b.visual + NL + "النص: " + b.onScreenText + NL + "الصوت: " + b.voice;
+      return "[" + b.time + "] " + b.visual + NL + t("lg.ex.onScreen") + ": " + b.onScreenText + NL + t("lg.ex.voice") + ": " + b.voice;
     }).join(NL + NL);
     window._activeCopy = v;
-    out.innerHTML =
-      "<button class=\"btn-outline\" style=\"width:100%;margin-bottom:8px\" onclick=\"navigator.clipboard.writeText(window._activeCopy);toast('تم نسخ السيناريو')\">📋 نسخ سيناريو الفيديو</button>" +
-      "<div class=\"section-block\" style=\"white-space:pre-wrap;font-size:13px\">" + esc(v) + "</div>";
+    out.innerHTML = copyButton("video") + "<div class=\"section-block\" dir=\"auto\" style=\"white-space:pre-wrap;font-size:13px\">" + esc(v) + "</div>";
   } else {
     var lp = pack.landingPage || {};
-    var lpt = [lp.heroHeadline, lp.subheadline, "", "المشكلة: " + lp.problem, "الحل: " + lp.solution, "", "المميزات:", (lp.benefits || []).join(NL), "", lp.offer, lp.bundle].join(NL);
+    var lpt = [lp.heroHeadline, lp.subheadline, "", t("lg.ex.problem") + ": " + lp.problem, t("lg.ex.solution") + ": " + lp.solution, "", t("lg.ex.benefits") + ":", (lp.benefits || []).join(NL), "", lp.offer, lp.bundle].join(NL);
     window._activeCopy = lpt;
-    out.innerHTML =
-      "<button class=\"btn-outline\" style=\"width:100%;margin-bottom:8px\" onclick=\"navigator.clipboard.writeText(window._activeCopy);toast('تم نسخ صفحة الهبوط')\">📋 نسخ نصوص صفحة الهبوط</button>" +
-      "<div class=\"section-block\" style=\"white-space:pre-wrap;font-size:13px\">" + esc(lpt) + "</div>";
+    out.innerHTML = copyButton("landing") + "<div class=\"section-block\" dir=\"auto\" style=\"white-space:pre-wrap;font-size:13px\">" + esc(lpt) + "</div>";
   }
+}
+
+/** The close button of every sheet, with an accessible name and a hover text in the interface language. */
+function closeBtn() {
+  return "<button class=\"close-btn\" onclick=\"closeSheet()\" aria-label=\"" + esc(t("lg.close")) + "\" title=\"" + esc(t("lg.close")) + "\">✕</button>";
 }
 
 function closeSheet() {
   document.getElementById("sheetBackdrop").classList.remove("open");
-}
-
-// Opt-in only: titles are sent to translate.googleapis.com when enabled in Settings.
-function autoTranslate() {
-  if (localStorage.getItem("ph_autotranslate") !== "1") return;
-  products.forEach(function(p) {
-    if (!p.titleAr) {
-      var u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ar&dt=t&q=" + encodeURIComponent(p.title);
-      fetch(u).then(function(r) { return r.json(); }).then(function(res) {
-        if (res && res[0] && res[0][0] && res[0][0][0]) {
-          p.titleAr = res[0][0][0];
-          renderList();
-        }
-      }).catch(function() {});
-    }
-  });
 }
 
 function runScan() {
@@ -757,26 +741,23 @@ function runScan() {
   var btn = document.getElementById("scanBtn");
   var st = document.getElementById("scanStatusText");
   btn.disabled = true;
-  btn.textContent = "جاري الفحص...";
-  st.textContent = "جاري فحص المصادر والتحقق من الأدلة...";
+  btn.textContent = t("lg.scan.running");
+  st.textContent = t("lg.scan.checking");
 
   fetch("/api/refresh", { method: "POST" })
     .then(function(r) { return r.json(); })
     .then(function(d) {
-      if (d && Array.isArray(d.products) && d.products.length > 0) {
-        products = d.products;
-        autoTranslate();
-      }
+      if (d && Array.isArray(d.products) && d.products.length > 0) products = d.products;
       renderList();
       btn.disabled = false;
-      btn.textContent = "تحديث المصادر";
-      st.textContent = "اكتمل الفحص — " + products.length + " منتج في الرادار";
-      toast("تم تحديث المصادر بنجاح");
+      btn.textContent = t("lg.scan.refresh");
+      st.textContent = t("lg.scan.done", { n: products.length });
+      toast(t("lg.scan.ok"));
     })
     .catch(function() {
       btn.disabled = false;
-      btn.textContent = "تحديث المصادر";
-      st.textContent = "تعذر الوصول لبعض المصادر — تم عرض البيانات المحفوظة";
+      btn.textContent = t("lg.scan.refresh");
+      st.textContent = t("lg.scan.partial");
     });
 }
 
@@ -787,7 +768,6 @@ function init() {
     .then(function(d) {
       if (d && Array.isArray(d.products) && d.products.length > 0) {
         products = d.products;
-        autoTranslate();
         renderList();
       }
     })

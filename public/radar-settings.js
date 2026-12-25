@@ -25,9 +25,9 @@
     var terms = c.license && R.safeUrl(c.license.termsUrl) ? " · " + R.link(c.license.termsUrl, t("settings.terms")) : "";
     var key = c.optionalKeyEnv ? " · " + esc(t("rs.optionalKey")) + " <span class=\"ltr\">" + esc(c.optionalKeyEnv) + "</span>: " + esc(t(c.keyConfigured ? "rs.keySet" : "rs.keyNotSet")) : "";
     return "<label class=\"src-toggle\"><input type=\"checkbox\" " + (off ? "" : "checked") + " onchange=\"RadarUI.toggleSource('" + esc(c.id) + "', this.checked)\" /> " +
-      "<b>" + esc(c.sourceLabel) + "</b> " + (c.personalUseOnly ? "<span class=\"badge-personal\">" + esc(t("settings.personalOnly")) + "</span>" : "") +
+      "<b title=\"" + esc(c.sourceLabel) + "\">" + esc(root.RadarLabels.source(c.sourceLabel)) + "</b> " + (c.personalUseOnly ? "<span class=\"badge-personal\">" + esc(t("settings.personalOnly")) + "</span>" : "") +
       "<div class=\"ev-meta\"><span class=\"ltr\">" + esc(c.id) + "</span> · " + esc(t("settings.family")) + ": <span class=\"ltr\">" + esc(c.family) + "</span> · " +
-      esc(t("settings.commercial")) + ": " + esc(c.license && c.license.commercialUse) + key + terms + "</div></label>";
+      esc(t("settings.commercial")) + ": " + esc(root.RadarLabels.commercial(c.license && c.license.commercialUse)) + key + terms + "</div></label>";
   }
 
   function render() {
@@ -63,6 +63,14 @@
     card.style.cssText = "grid-column:1/-1;max-width:560px;padding:16px";
     card.textContent = t("details.loading");
     grid.insertBefore(card, grid.firstChild.nextSibling || null);
+    if (root.RadarTranslate) {   // the opt-in switch for machine translation of source text
+      var tcard = document.createElement("div");
+      tcard.className = "p-card";
+      tcard.id = "translateSettings";
+      tcard.style.cssText = "grid-column:1/-1;max-width:560px;padding:16px";
+      tcard.innerHTML = root.RadarTranslate.settingsHtml(esc);
+      grid.insertBefore(tcard, card.nextSibling);
+    }
     Promise.all([R.api("/api/v2/settings"), R.api("/api/v2/collectors")]).then(function (res) {
       var s = res[0];
       draft = { trendTopics: s.settings.trendTopics.slice(), disabledCollectors: s.settings.disabledCollectors.slice(), refreshOnStart: s.settings.refreshOnStart };

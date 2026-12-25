@@ -1,11 +1,24 @@
-/* Localisation scaffold.
+/* Localisation core: the central dictionary and the language switch.
  *
- * Arabic (RTL) remains the default and the existing interface text is still written in place.
- * New interface text goes through t(key) so that English can be switched on without touching
- * markup: strings in the evidence panel, status chips and the data-source settings are
- * localised; migrating the older hard-coded Arabic strings is incremental work.
- * Text that comes from the server (evidence claims, limitations, reasons) is English and is
- * shown as received, with dir="auto" so mixed-direction text stays readable.
+ * Every piece of interface text lives in a dictionary, never in the markup or in the drawing code:
+ *   i18n.js           this file: the engine (t, setLang, applyDirection) and the shared strings
+ *   i18n-radar.js     the radar screens (AI & Tech, Business, Trends, Saved, radar settings)
+ *   i18n-products.js  the product screens, the sheets (filters, profit, sales pack), the toasts,
+ *                     the machine-translation switch, and the legacy engine's fixed sentences
+ *   i18n-reasons.js   the scorers' English explanations, shown in Arabic when the wording is known
+ * Arabic (RTL) is the default and English (LTR) is complete; a test checks that both languages
+ * have exactly the same keys, and another that no interface text is written outside the dictionaries.
+ *
+ * In markup, an element opts in with one of:
+ *   data-i18n              its text            data-i18n-title        its hover text
+ *   data-i18n-placeholder  an input hint       data-i18n-aria         its accessible name
+ *   data-i18n-content      a <meta> content
+ * The browser tab title comes from the key app.title. A change of language applies at once, without
+ * a reload, and is remembered (localStorage "ph_lang").
+ *
+ * Text that comes from the data sources (titles, quotes, claims, repository names) is NOT translated
+ * here: it is shown exactly as received, with dir="auto" so mixed-direction text stays readable.
+ * Optional machine translation of that text is a separate, opt-in module (radar-translate.js).
  */
 (function (root) {
   "use strict";
@@ -13,6 +26,8 @@
   var DICT = {
     ar: {
       "lang.toggle": "English",
+      "app.name": "رادار فرص الذكاء الاصطناعي",
+      "app.title": "رادار فرص الذكاء الاصطناعي",
       "status.irrelevant": "ليست إشارة منتج",
       "status.insufficient_evidence": "أدلة غير كافية",
       "status.early_signal": "إشارة مبكرة (غير مؤكدة)",
@@ -75,6 +90,8 @@
     },
     en: {
       "lang.toggle": "العربية",
+      "app.name": "AI Opportunity Radar",
+      "app.title": "AI Opportunity Radar",
       "status.irrelevant": "Not a product signal",
       "status.insufficient_evidence": "Insufficient evidence",
       "status.early_signal": "Early signal (unverified)",
@@ -85,7 +102,7 @@
       "card.evidenceRank": "Evidence rank",
       "card.confidence": "Confidence",
       "card.coverage": "Coverage",
-      "sort.rank": "Strongest evidence",
+      "sort.rank": "Sort: strongest evidence",
       "pill.supported": "Evidence-supported",
       "pill.supported.hint": "Early signal or corroborated by independent sources. Not a validated opportunity.",
       "details.assessment": "Evidence assessment (not validated)",
@@ -154,15 +171,25 @@
     return s;
   }
 
+  /** For every element carrying the data-* attribute attr, hand it to put() together with its translated text. */
+  function eachMarked(doc, attr, put) {
+    var nodes = doc.querySelectorAll("[" + attr + "]");
+    for (var i = 0; i < nodes.length; i++) put(nodes[i], t(nodes[i].getAttribute(attr)));
+  }
+
+  /** Apply the current language to the whole document: direction, tab title and every marked element. */
   function applyDirection() {
     var doc = root.document;
     if (!doc || !doc.documentElement) return;
     doc.documentElement.lang = lang;
     doc.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
-    var nodes = doc.querySelectorAll("[data-i18n]");
-    for (var i = 0; i < nodes.length; i++) nodes[i].textContent = t(nodes[i].getAttribute("data-i18n"));
-    var titled = doc.querySelectorAll("[data-i18n-title]");
-    for (var j = 0; j < titled.length; j++) titled[j].setAttribute("title", t(titled[j].getAttribute("data-i18n-title")));
+    var title = t("app.title");
+    if (title !== "app.title") doc.title = title;
+    eachMarked(doc, "data-i18n", function (el, text) { el.textContent = text; });
+    eachMarked(doc, "data-i18n-title", function (el, text) { el.setAttribute("title", text); });
+    eachMarked(doc, "data-i18n-placeholder", function (el, text) { el.setAttribute("placeholder", text); });
+    eachMarked(doc, "data-i18n-aria", function (el, text) { el.setAttribute("aria-label", text); });
+    eachMarked(doc, "data-i18n-content", function (el, text) { el.setAttribute("content", text); });
   }
 
   function setLang(next) {
