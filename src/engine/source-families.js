@@ -14,6 +14,13 @@ const FAMILIES = Object.freeze({
   'hacker-news': { label: 'Hacker News', reliability: 'B' },
   'google-autocomplete': { label: 'Google Autocomplete', reliability: 'B' },
   'google-news': { label: 'Google News (one search index)', reliability: 'D' },
+  'github': { label: 'GitHub', reliability: 'B' },
+  'huggingface': { label: 'Hugging Face', reliability: 'B' },
+  'npm': { label: 'npm registry', reliability: 'B' },
+  'lobsters': { label: 'Lobsters', reliability: 'C' },
+  'producthunt': { label: 'Product Hunt', reliability: 'C' },
+  'stackexchange': { label: 'Stack Exchange', reliability: 'B' },
+  'wikipedia': { label: 'Wikipedia pageviews', reliability: 'A' },
   'sample': { label: 'Shipped sample data (illustrative)', reliability: 'D' },
   'unclassified': { label: 'Unclassified source', reliability: 'D' }
 });

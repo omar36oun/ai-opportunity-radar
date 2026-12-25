@@ -16,11 +16,14 @@
  * See docs/DATA_SOURCES.md and docs/strategy/RESEARCH.md for the evidence.
  */
 
+const { RADAR_COLLECTORS } = require('./radar-sources');
+
 const VERIFIED_ON = '2026-12-15';
 
 const COMMERCIAL = Object.freeze({ ALLOWED: 'allowed', RESTRICTED: 'restricted', UNVERIFIED: 'unverified' });
 
-const COLLECTORS = Object.freeze([
+/** Product-discovery adapters (the original engine). The radar collectors are in radar-sources.js. */
+const PRODUCT_COLLECTORS = [
   {
     id: 'reddit-didntknowiwantedthat',
     adapterName: 'Reddit Viral Gadgets',
@@ -49,7 +52,7 @@ const COLLECTORS = Object.freeze([
     adapterName: 'Hacker News Show/Hardware',
     sourceLabel: 'Hacker News Hardware Signal',
     family: 'hacker-news',
-    categories: ['product', 'technology'],
+    categories: ['product', 'ai-tech'],
     kind: 'discussion',
     reliability: 'B',
     observedAtBasis: 'publication',
@@ -70,7 +73,7 @@ const COLLECTORS = Object.freeze([
     adapterName: 'Google Buyer-Intent Autocomplete',
     sourceLabel: 'Google Buyer-Intent Signal',
     family: 'google-autocomplete',
-    categories: ['product', 'trend'],
+    categories: ['product', 'market-trend'],
     kind: 'measurement',
     reliability: 'B',
     observedAtBasis: 'retrieval',
@@ -114,7 +117,10 @@ const COLLECTORS = Object.freeze([
       verifiedOn: VERIFIED_ON
     };
   })
-]);
+];
+
+/** Every known collector: product adapters first, then the radar collectors. */
+const COLLECTORS = Object.freeze(PRODUCT_COLLECTORS.map(function (c) { return Object.assign({ pipeline: 'product' }, c); }).concat(RADAR_COLLECTORS));
 
 /** Samples shipped with the app are not a collector, but they have a family and a label. */
 const SAMPLE_SOURCE_LABEL_PREFIX = 'Sample data';
@@ -170,6 +176,9 @@ function describe(collector, env) {
     observedAtBasis: collector.observedAtBasis,
     regions: collector.regions.slice(),
     requiresKey: collector.requiresKey,
+    pipeline: collector.pipeline,
+    optionalKeyEnv: collector.optionalKeyEnv || null,
+    keyConfigured: Boolean(collector.optionalKeyEnv && (env || process.env)[collector.optionalKeyEnv]),
     enabled: policy.enabled,
     status: policy.enabled ? 'enabled' : policy.status,
     statusReason: policy.reason || null,
