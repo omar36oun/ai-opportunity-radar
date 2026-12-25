@@ -20,7 +20,9 @@ const adapters = require('./adapters/index');
 const enrichRouter = require('./engine/enrich');
 const executionPackRouter = require('./engine/execution-pack');
 const SEED_PRODUCTS = require('./data/seed-products');
-const { readRaw, writeAtomic } = require('./db/store');
+const { readRaw, readFull, writeAtomic } = require('./db/store');
+const { createRadarRunner } = require('./radar/runner');
+const { createRadarApi, RADAR_CATEGORIES } = require('./radar/api');
 
 const RATINGS = new Set(['winner', 'maybe', 'skip', 'none']);
 
@@ -89,15 +91,21 @@ function hydrateProductEntity(p) {
 }
 
 /**
- * @param {{dbFile?:string, runAdapters?:Function}} [options]
+ * @param {{dbFile?:string, runAdapters?:Function, radarRunner?:object, now?:Function}} [options]
  *   dbFile      – path of the JSON database (default: data/hunter-db.json)
- *   runAdapters – override the discovery runner (used by tests)
+ *   runAdapters – override the product discovery runner (used by tests). Supplying it also
+ *                 switches the radar collectors off, so a test app never reaches the network
+ *                 unless it passes its own radarRunner as well.
+ *   radarRunner – { run({settings, force}) -> {signals, report}, budgets } replacing the real runner
+ *   now         – clock in epoch ms
  */
 function createApp(options) {
   const opts = options || {};
   const dbFile = opts.dbFile || DB_FILE;
   const runAdapters = opts.runAdapters || adapters.runAllAdaptersIsolated;
   const nowFn = opts.now || Date.now;
+  const radarRunner = opts.radarRunner || (opts.runAdapters ? null : createRadarRunner({ now: nowFn }));
+  const radarApi = createRadarApi({ dbFile: dbFile, now: nowFn, runner: radarRunner });
 
   /**
    * Attach the evidence-based assessment to a copy of a stored entity. The assessment is
@@ -134,6 +142,7 @@ function createApp(options) {
     next();
   });
   app.use(express.json({ limit: '100kb' }));
+  app.use(radarApi.router);
   app.use('/shared', express.static(path.join(ROOT, 'shared')));
   app.use(express.static(path.join(ROOT, 'public')));
   app.use(enrichRouter);
@@ -166,18 +175,28 @@ function createApp(options) {
     res.json({ lastUpdated: new Date().toISOString(), products: db.products.map(function (p) { return present(p, false); }) });
   });
 
-  // Evidence-based view. Rankable statuses first (by rankScore), then the rest; nothing is hidden.
+  // Evidence-based view of every category. Rankable statuses first (by rankScore), then the rest;
+  // nothing is hidden. Query: category (product | ai-tech | business | market-trend), status,
+  // state (your own: watch | emerging | validated | dismissed | saved), q (text search).
   app.get('/api/v2/opportunities', function (req, res) {
-    const db = loadDb();
-    const status = typeof req.query.status === 'string' ? req.query.status : null;
-    const category = typeof req.query.category === 'string' ? req.query.category : null;
-    let rows = db.products.map(function (p) {
-      const a = scoring.assess(p, nowFn());
-      delete a.evidence;
-      return { id: p.id, title: p.title, category: a.category, assessment: a, legacy: { id: 'product.v1', score: p.sixRules && p.sixRules.overallScore, validated: false } };
-    });
-    if (status) rows = rows.filter(function (r) { return r.assessment.status === status; });
-    if (category) rows = rows.filter(function (r) { return r.category === category; });
+    const str = function (v) { return typeof v === 'string' ? v : null; };
+    const status = str(req.query.status);
+    const category = str(req.query.category);
+    const wantProducts = !req.query.state && (!category || category === 'product');
+    const wantRadar = !category || RADAR_CATEGORIES.includes(category);
+    let rows = [];
+    if (wantProducts) {
+      rows = loadDb().products.map(function (p) {
+        const a = scoring.assess(p, nowFn());
+        delete a.evidence;
+        return { id: p.id, title: p.title, category: a.category, assessment: a, legacy: { id: 'product.v1', score: p.sixRules && p.sixRules.overallScore, validated: false } };
+      });
+      if (status) rows = rows.filter(function (r) { return r.assessment.status === status; });
+      if (category) rows = rows.filter(function (r) { return r.category === category; });
+    }
+    if (wantRadar) {
+      rows = rows.concat(radarApi.rows({ category: category, status: status, state: str(req.query.state), q: str(req.query.q), includeDismissed: req.query.includeDismissed === '1' }));
+    }
     rows.sort(function (a, b) {
       const x = a.assessment.rankScore === null ? -1 : a.assessment.rankScore;
       const y = b.assessment.rankScore === null ? -1 : b.assessment.rankScore;
@@ -194,6 +213,10 @@ function createApp(options) {
   app.get('/api/v2/opportunities/:id', function (req, res) {
     const id = String(req.params.id || '');
     if (id.length === 0 || id.length > 120) return res.status(400).json({ ok: false, error: 'invalid id' });
+    if (id.startsWith('opp-')) {
+      const row = radarApi.detail(id);
+      return row ? res.json({ ok: true, id: id, title: row.title, category: row.category, opportunity: row, assessment: row.assessment }) : res.status(404).json({ ok: false, error: 'Opportunity not found' });
+    }
     const item = loadDb().products.find(function (p) { return p.id === id; });
     if (!item) return res.status(404).json({ ok: false, error: 'Opportunity not found' });
     res.json({
@@ -230,28 +253,49 @@ function createApp(options) {
   });
 
   let refreshInFlight = null;
-  async function refresh() {
-    // Network first, then read-modify-write synchronously, so a slow refresh
-    // can never overwrite ratings saved while it was running.
-    const { signals, adapterReport } = await runAdapters();
+  /**
+   * One refresh = product adapters + radar collectors, run together. Network first, then ONE
+   * synchronous read-modify-write, so a slow refresh can never overwrite what the user saved
+   * (ratings, watchlist, notes) while it was running.
+   * @param {{scope?:'all'|'products'|'radar', force?:boolean}} [o]
+   */
+  async function refresh(o) {
+    const scope = o && ['products', 'radar'].includes(o.scope) ? o.scope : 'all';
+    const [adapterResult, radarResult] = await Promise.all([
+      scope === 'radar' ? { signals: [], adapterReport: [] } : runAdapters(),
+      scope === 'products' ? null : radarApi.collect(Boolean(o && o.force))
+    ]);
     const db = loadDb();
-    const resolved = deduplicateAndResolveEntities(db.products, signals);
-    db.products = resolved.products.map(hydrateProductEntity);
+    const full = readFull(dbFile);
+    db.opportunities = full.opportunities;
+    db.settings = full.settings;
+    let resolved = { addedCount: 0, mergedCount: 0 };
+    if (scope !== 'radar') {
+      resolved = deduplicateAndResolveEntities(db.products, adapterResult.signals);
+      db.products = resolved.products.map(hydrateProductEntity);
+    } else {
+      db.products = full.products; // radar-only refresh leaves the stored products exactly as they were
+    }
+    const radar = radarResult ? radarApi.applyRadar(db, radarResult) : { ran: false, report: [] };
     writeAtomic(dbFile, db);
     return {
       ok: true,
+      scope: scope,
       added: resolved.addedCount,
       merged: resolved.mergedCount,
       total: db.products.length,
-      adapterReport: adapterReport,
-      products: db.products.map(function (p) { return present(p, false); })
+      adapterReport: adapterResult.adapterReport,
+      radar: radar,
+      products: loadDb().products.map(function (p) { return present(p, false); })
     };
   }
+  app.locals.refresh = refresh;
 
   app.post('/api/refresh', async function (req, res, next) {
     try {
       if (!refreshInFlight) {
-        refreshInFlight = refresh().finally(function () { refreshInFlight = null; });
+        const b = req.body && typeof req.body === 'object' ? req.body : {};
+        refreshInFlight = refresh({ scope: b.scope, force: b.force === true }).finally(function () { refreshInFlight = null; });
       }
       res.json(await refreshInFlight);
     } catch (err) {
@@ -262,17 +306,21 @@ function createApp(options) {
   app.get('/api/openapi.json', function (req, res) {
     res.json({
       openapi: '3.1.0',
-      info: { title: 'AI Opportunity Radar API', version: '1.0.0' },
+      info: { title: 'AI Opportunity Radar API', version: '2.0.0' },
       paths: {
         '/api/products': { get: { summary: 'List deduplicated product entities with six-factor scores and evidence' } },
-        '/api/refresh': { post: { summary: 'Run the discovery adapters and resolve entities' } },
+        '/api/refresh': { post: { summary: 'Run the product adapters and the radar collectors and resolve entities. Body (optional): scope (all | products | radar), force (bypass the 10-minute collector cache)' } },
         '/api/rate': { post: { summary: 'Set a rating (winner | maybe | skip | none) on a product' } },
         '/api/profit-calc': { post: { summary: 'Calculate unit/bundle profitability' } },
         '/api/execution-pack': { post: { summary: 'Generate ad, 15s video and landing-page copy (Ollama or rule-based fallback)' } },
         '/api/enrich': { get: { summary: 'Extract Open Graph / JSON-LD product metadata from a public URL (SSRF-guarded)' } },
         '/api/sources': { get: { summary: 'List discovery adapters, recent run results and collector metadata' } },
-        '/api/v2/opportunities': { get: { summary: 'Evidence-based assessments (status, coverage, confidence, rankScore). Query: status, category' } },
-        '/api/v2/opportunities/{id}': { get: { summary: 'One assessment with every evidence record and the legacy score for comparison' } },
+        '/api/v2/opportunities': { get: { summary: 'Evidence-based assessments for every category (status, coverage, confidence, rankScore). Query: category, status, state, q' } },
+        '/api/v2/opportunities/{id}': { get: { summary: 'One assessment with every evidence record (and the legacy score for products)' } },
+        '/api/v2/opportunities/{id}/state': { post: { summary: 'Set your own state on a radar opportunity: none | watch | emerging | validated | dismissed, plus a note' } },
+        '/api/v2/radar/overview': { get: { summary: 'Counts per category and status, last refresh report per collector, request budgets' } },
+        '/api/v2/settings': { get: { summary: 'Tracked Wikipedia topics, switched-off collectors, refresh-on-start' }, put: { summary: 'Validated update of the same' } },
+        '/api/v2/export': { get: { summary: 'Export radar opportunities. Query: format (json | csv | md), category, saved=1' } },
         '/api/v2/scorers': { get: { summary: 'Registered scoring methodologies (legacy product.v1 and product.v2) and their weights' } },
         '/api/v2/collectors': { get: { summary: 'Collector registry: source family, licence and commercial-use status, enabled state' } },
         '/api/health': { get: { summary: 'Liveness check' } }
