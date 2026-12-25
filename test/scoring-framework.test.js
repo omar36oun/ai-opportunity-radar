@@ -316,11 +316,14 @@ test('insufficient evidence exposes only a labelled partial score and what to ve
   assert.ok(a.verifyNext.length >= 2);
 });
 
-test('categories: an entity of a category with no scorer is reported unsupported, not scored', () => {
+// Phase 1 asserted that "business" had no scorer. It has one now (business.v1), so the same
+// principle is tested on what remains true: an entity with no evidence is never scored.
+test('categories: a business entity with no signals is insufficient evidence, never scored', () => {
   const a = scoring.assess({ id: 'b1', title: 'Underserved niche for independent clinics', opportunityCategory: 'business', sources: [] }, NOW);
-  assert.strictEqual(a.status, 'unsupported_category');
+  assert.strictEqual(a.status, 'insufficient_evidence');
   assert.strictEqual(a.rankScore, null);
-  assert.strictEqual(a.methodology, null);
+  assert.strictEqual(a.score, null);
+  assert.strictEqual(a.methodology, 'business.v1@1.0.0');
 });
 
 test('methodology is versioned and the registry labels the legacy scorer as unvalidated', () => {

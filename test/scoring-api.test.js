@@ -99,10 +99,10 @@ test('/api/v2/opportunities/:id rejects bad ids and 404s unknown ones without ec
   });
 });
 
-test('/api/v2/scorers lists both methodologies and marks none as validated', async () => {
+test('/api/v2/scorers lists every methodology and marks none as validated', async () => {
   await withServer(async ({ base }) => {
     const r = await (await fetch(base + '/api/v2/scorers')).json();
-    assert.deepStrictEqual(r.scorers.map((s) => s.id).sort(), ['product.v1', 'product.v2']);
+    assert.deepStrictEqual(r.scorers.map((s) => s.id).sort(), ['business.v1', 'product.v1', 'product.v2', 'tech.v1', 'trend.v1']); // radar scorers added in phase 2-4
     assert.ok(r.scorers.every((s) => s.validated === false));
     assert.ok(r.categories.includes('ai-tech') && r.categories.includes('business'));
   });
