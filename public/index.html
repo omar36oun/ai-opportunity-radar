@@ -6,6 +6,8 @@
   <title>AI Opportunity Radar</title>
   <script src="/shared/profit-calc.js"></script>
   <script src="/i18n.js"></script>
+  <script src="/i18n-radar.js"></script>
+  <link rel="stylesheet" href="/radar.css" />
   <style>
     :root {
       --bg: #F5F6F8;
@@ -579,11 +581,13 @@
         </div>
         <div style="display:flex;gap:8px;align-items:center">
           <button class="btn-outline" id="langBtn" onclick="toggleLang()" data-i18n="lang.toggle">English</button>
-          <button class="btn-primary" id="scanBtn" onclick="runScan()">تحديث المصادر</button>
+          <button class="btn-primary" id="scanBtn" onclick="runScan()" data-i18n="scan.button">تحديث الكل</button>
         </div>
       </div>
 
-      <div class="mode-switch">
+      <nav class="cat-tabs" id="catTabs" aria-label="Opportunity categories"></nav>
+
+      <div class="mode-switch" id="modeSwitch">
         <button class="mode-btn active" id="modeLocalBtn" onclick="setMode('local')">تجارة محلية (₪ COD)</button>
         <button class="mode-btn" id="modeDropBtn" onclick="setMode('dropship')">دروب شيبينغ عالمي ($)</button>
       </div>
@@ -617,7 +621,12 @@
       </div>
     </section>
 
+    <div id="refreshPanel" class="refresh-panel" style="display:none"></div>
+
     <div id="viewNotice" style="display:none;margin-bottom:12px"></div>
+
+    <!-- RADAR VIEW: AI & Tech, Business, Trends and the radar part of Saved (drawn by radar-view.js) -->
+    <section id="radarView" style="display:none"></section>
 
     <!-- PRODUCTS GRID -->
     <section class="products-grid" id="productsGrid"></section>
@@ -653,5 +662,9 @@
   </nav>
 
   <script src="/app.js"></script>
+  <script src="/radar-core.js"></script>
+  <script src="/radar-view.js"></script>
+  <script src="/radar-settings.js"></script>
+  <script>RadarUI.init();</script>
 </body>
 </html>

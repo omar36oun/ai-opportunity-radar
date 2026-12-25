@@ -52,3 +52,30 @@ Every collector without `allowed` is **personal-use-only**. This is enforced, no
 1. Add an entry to `src/collectors/registry.js`: a unique `id`, a `family`, `categories`, `reliability`, `observedAtBasis`, `license` (with notes, even if the answer is "unverified") and `verifiedOn`.
 2. Add the adapter to `src/adapters/index.js`: an object `{ id, name, run(ctx) }` where `run` resolves to an array of `{ title, source, url, mode, season, timestamp, observedAt }`. Use `ctx.fetch` for HTTP, pass external text through `sanitizeText` and links through `safeHttpUrl` (`src/util/text.js`).
 3. Add a synthetic fixture under `test/fixtures/adapters/` and make `test/adapters-contract.test.js` cover it. Tests never use the network.
+
+---
+
+# Radar sources (AI & Tech, Business, Trends)
+
+Verified live on **2026-12-25**. All are free and need no key. Every one is registered as
+`commercialUse: unverified`, so each is **personal-use only** until its terms are reviewed, and
+`RADAR_COMMERCIAL_MODE=1` excludes all of them (no request is made). Registry:
+[src/collectors/radar-sources.js](../src/collectors/radar-sources.js).
+
+| Collector | Endpoint | Gives | Limit used | Optional key |
+| --- | --- | --- | --- | --- |
+| github-new-repos | GitHub REST search/repositories | new repos ≥40 stars (7 d and 8–30 d windows) | 10/min anonymous (enforced) | `GITHUB_TOKEN` (raises to 30/min) |
+| github-issue-demand | GitHub REST search/issues | open enhancement issues with >100 reactions | shares the above | `GITHUB_TOKEN` |
+| huggingface-trending | Hub API models/spaces by trendingScore | likes, downloads, trending | 20/min | none |
+| npm-ai-packages | registry.npmjs.org search | weekly/monthly downloads | 30/min | none |
+| hacker-news-show / -asks | hn.algolia.com | Show HN traction; "is there a tool" posts | 10 000/h | none |
+| lobsters-hottest | lobste.rs/hottest.json | hot stories | 6/min | none |
+| producthunt-feed | public Atom feed | launches (no vote counts) | 6/min | none |
+| stackexchange-unmet | api.stackexchange.com, site softwarerecs | unanswered high-vote tool requests (CC BY-SA, attribution kept in `facts.license`) | 300/day anonymous | `STACKEXCHANGE_KEY` |
+| wikipedia-pageviews | wikimedia.org REST pageviews | weekly readership of tracked topics | 60/min | none |
+
+Not used, on purpose: Product Hunt GraphQL (needs a token), Reddit (403 without auth), Dev.to
+(tutorial-heavy), arXiv (slow, off-topic), Google Trends (no official API). Keys, if set, are
+environment variables only, attached to their own host, never logged, stored or returned.
+Per-source terms links are shown in Settings. **Before any commercial use, review each source's
+terms and change its `commercialUse` only with a documented decision.**

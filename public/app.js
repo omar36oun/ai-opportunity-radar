@@ -150,6 +150,7 @@ function toggleLang() {
 window.onLangChange = function() {
   closeSheet();
   if (currentNav === "settings") renderSettings(); else renderList();
+  if (window.RadarUI) { RadarUI.rerender(); if (currentNav === "settings") RadarUI.appendSettings(); }
 };
 
 // Data sources and methodologies, shown in Settings. Read-only: this is what the server reports.
@@ -281,6 +282,8 @@ function setNav(tab) {
     vn.style.display = "none";
     renderSettings();
   }
+  // The radar screens (radar-core.js) decide what else is visible for this tab.
+  if (window.RadarUI) RadarUI.afterNav(tab);
 }
 
 function setSavedFilter(sf) {
@@ -745,6 +748,8 @@ function autoTranslate() {
 }
 
 function runScan() {
+  // With the radar loaded, one click refreshes products AND every radar source (radar-core.js).
+  if (window.RadarUI) { RadarUI.refreshAll(); return; }
   var btn = document.getElementById("scanBtn");
   var st = document.getElementById("scanStatusText");
   btn.disabled = true;

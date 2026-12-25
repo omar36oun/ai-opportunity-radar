@@ -105,7 +105,7 @@ function createApp(options) {
   const runAdapters = opts.runAdapters || adapters.runAllAdaptersIsolated;
   const nowFn = opts.now || Date.now;
   const radarRunner = opts.radarRunner || (opts.runAdapters ? null : createRadarRunner({ now: nowFn }));
-  const radarApi = createRadarApi({ dbFile: dbFile, now: nowFn, runner: radarRunner });
+  const radarApi = createRadarApi({ dbFile: dbFile, now: nowFn, runner: radarRunner, isRefreshing: function () { return refreshInFlight !== null; } });
 
   /**
    * Attach the evidence-based assessment to a copy of a stored entity. The assessment is
@@ -202,11 +202,15 @@ function createApp(options) {
       const y = b.assessment.rankScore === null ? -1 : b.assessment.rankScore;
       return y - x || (a.id < b.id ? -1 : 1);
     });
+    // Paging keeps one request from returning the whole store (limit 1..500, default 200).
+    const limit = Math.min(500, Math.max(1, Number.parseInt(req.query.limit, 10) || 200));
+    const offset = Math.max(0, Number.parseInt(req.query.offset, 10) || 0);
     res.json({
       ok: true,
       note: 'Statuses are evidence levels, not verdicts. "corroborated" means independent sources agree; none of them is a validated commercial opportunity.',
       count: rows.length,
-      opportunities: rows
+      returned: Math.min(limit, Math.max(0, rows.length - offset)),
+      opportunities: rows.slice(offset, offset + limit)
     });
   });
 

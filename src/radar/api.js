@@ -62,14 +62,29 @@ function createRadarApi(deps) {
     });
   }
 
+  /** The four weekly view sums of a tracked topic and its growth, for drawing a small chart. */
+  function trendOf(entity) {
+    const s = entity.category === 'market-trend' ? entity.signals.find(function (x) { return x.facts && Array.isArray(x.facts.weekly); }) : null;
+    return s ? { weekly: s.facts.weekly, lang: s.facts.lang || 'en', growth: Number.isFinite(s.metrics.weeklyGrowth) ? s.metrics.weeklyGrowth : null } : null;
+  }
+
   function presentRow(e, ctx, withEvidence) {
     const a = scoring.assess(e, now(), ctx);
-    if (!withEvidence) delete a.evidence;
+    if (!withEvidence) {
+      // List rows stay small: the explanations and evidence ids are fetched with the detail view.
+      delete a.evidence;
+      delete a.skippedEvidence;
+      delete a.verifyNext;
+      Object.keys(a.dimensions).forEach(function (k) {
+        const d = a.dimensions[k];
+        a.dimensions[k] = { label: d.label, weight: d.weight, score: d.score, missingReason: d.missingReason };
+      });
+    }
     return {
       id: e.id, title: e.title, category: e.category, kind: e.kind, summary: e.summary, url: e.url, tags: e.tags,
       firstSeen: e.firstSeen, lastSeen: e.lastSeen, signalCount: e.signals.length,
       sources: e.signals.map(function (s) { return { source: s.source, family: s.family, url: s.url, observedAt: s.observedAt, retrievedAt: s.retrievedAt, kind: s.kind }; }),
-      highlights: highlights(e), user: e.user, assessment: a
+      highlights: highlights(e), trend: trendOf(e), user: e.user, assessment: a
     };
   }
 
@@ -154,6 +169,7 @@ function createRadarApi(deps) {
     res.json({
       ok: true,
       enabled: Boolean(runner),
+      refreshing: Boolean(deps.isRefreshing && deps.isRefreshing()),
       counts: counts,
       saved: full.opportunities.filter(function (e) { return ['watch', 'emerging', 'validated'].includes(e.user && e.user.state); }).length,
       lastRefresh: (full.settings && full.settings.lastRefresh) || null,

@@ -14,6 +14,10 @@
 
 ---
 
+## Radar for AI, business and trends (new)
+
+Beyond products, the radar now collects from ten free public sources (GitHub, Hugging Face, npm, Hacker News, Lobsters, Product Hunt feed, Stack Exchange, Wikipedia) into three more tabs: **AI & Tech**, **Business** (stated problems) and **Trends**. Each item shows an evidence status, score, confidence and coverage; unknowns stay unknown and nothing is "validated" unless you mark it. On Windows double-click `Start-Radar.bat`. See [docs/HANDOVER.md](docs/HANDOVER.md) and [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md). All radar sources are personal-use-only until their terms are reviewed.
+
 ## What it does
 
 Finding products worth selling is mostly noise. The radar automates the first pass:

@@ -1,16 +1,18 @@
 'use strict';
 /**
  * Stack Exchange collector: unanswered, high-vote questions on "software
- * recommendations" and "web applications". A question nobody could answer, that
+ * recommendations". A question nobody could answer, that
  * many people voted for and viewed, is a measured unmet need.
  *
  * 300 requests per day are allowed without a key (the response says so), so the
- * collector makes two requests per refresh and also stops when the API sends
+ * collector makes one request per refresh and also stops when the API sends
  * `backoff` or reports no quota left.
  */
 const { makeSignal, htmlToText } = require('../signal');
 
-const SITES = ['softwarerecs', 'webapps'];
+// Only "software recommendations": every question there asks for a tool. "webapps" was tried and
+// dropped: it is mostly how-to questions about one product's settings, which are not opportunities.
+const SITES = ['softwarerecs'];
 const YEAR = 365 * 86400;
 
 function questionSignal(meta, q, site, nowIso) {
@@ -38,7 +40,7 @@ module.exports = {
       const from = Math.floor(now / 1000) - YEAR;
       const out = [];
       for (const site of SITES) {
-        const url = 'https://api.stackexchange.com/2.3/questions/unanswered?order=desc&sort=votes&pagesize=15&site=' + site + '&fromdate=' + from;
+        const url = 'https://api.stackexchange.com/2.3/questions/unanswered?order=desc&sort=votes&pagesize=40&site=' + site + '&fromdate=' + from;
         const { json } = await ctx.http.getJson(url, { budget: 'stackexchange' });
         if (json.backoff) ctx.http.budgets.blockUntil('stackexchange', now + json.backoff * 1000);
         (json.items || []).forEach(function (q) {

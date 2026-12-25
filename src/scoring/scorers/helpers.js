@@ -74,7 +74,13 @@ function classifyByCoverage(result, ctx, t, extra) {
     if (early) return early;
   }
   if (result.familyCount === 0) {
-    return { status: 'insufficient_evidence', reasons: ['No current evidence from any source family (everything seen is stale or missing).'] };
+    const seen = ctx.observedFamilies.filter(function (f) { return f !== 'radar-rules'; });
+    return {
+      status: 'insufficient_evidence',
+      reasons: [seen.length
+        ? 'Seen via ' + seen.join(', ') + ', but nothing that source reports (growth, adoption, discussion, votes) can be measured by this methodology, so there is nothing to score.'
+        : 'No current evidence from any source family (everything seen is stale or missing).']
+    };
   }
   if (result.coverage >= t.corroboratedCoverage && result.familyCount >= t.corroboratedFamilies) {
     return { status: 'corroborated', reasons: [result.familyCount + ' independent source families agree and ' + Math.round(result.coverage * 100) + '% of the methodology is evidenced. The missing dimensions are still unverified. This is not a validated opportunity.'] };
