@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 – 2026-12-25 – From a product-discovery tool to an opportunity radar
+
+This release widens the original product-discovery tool into a radar for four kinds of opportunity (products, AI & tech, business problems, trends), adds the evidence framework behind every score, a complete Arabic and English interface with a light and a dark theme, and the plain-language "In a nutshell" summary. It is a major version because the scoring output changed shape (`assessment`, evidence status, coverage), several labels changed meaning (the old six-factor score is now a labelled legacy baseline), and the database schema moved to version 2. Version 1.0.0 was never tagged on GitHub.
+
+Upgrading: nothing to do. An older `data/hunter-db.json` is backed up next to the file (`hunter-db.json.bak-…`) and upgraded on first save; your products and your own marks are kept. `scripts/migrate-db.js` shows what would change and can go back one step.
+
+### Highlight: "In a nutshell" (باختصار، ما الفكرة؟)
+- A one-to-three sentence plain-language paragraph under the title of the opened item, for all four categories, in the interface language. It is written when the item is opened (never during a refresh), by the local Ollama model, from the source's own text only, and remembered per item, language and content (`nutshell-cache.json` beside the database, 30 days, 600 entries).
+- Four honest answers: `ai` (model-written, model named), `excerpt` (the source's own words, labelled as an excerpt and not an AI summary, used when no model is available), `insufficient` (the source says too little, with the reason) and `pending` (the excerpt while the model works).
+- Safety: source text is untrusted data, fenced between random markers; the answer is validated (plain text, one to three sentences, language, no links, no claims of proof, no leaked markers, no scripts fused in one word, shared vocabulary with the source in English). Refused answers are remembered, so the model is not asked again. A summary never reaches the scorers, the evidence code or your marks; a static test and API tests enforce it.
+- Trend topics have no description of their own, so their Wikipedia introduction is fetched when the topic is opened (SSRF-safe client, 30 requests a minute, cached, CC BY-SA, shown with a link).
+- Arabic: summaries are requested only from model families whose maker lists Arabic (`ARABIC_FAMILIES`; `RADAR_NUTSHELL_ARABIC=auto|on|off`). With any other model an Arabic reader receives the English summary, labelled and open to the opt-in translation, and an Arabic source is shown as its own excerpt. Found by testing with Llama 3.2 (3B and 1B), whose Arabic came out garbled. **Not tested with a real Arabic-capable model.**
+- `GET /api/v2/opportunities/:id/nutshell?lang=ar|en[&quick=1]` (cross-site requests refused, no caching). Settings: `RADAR_NUTSHELL_AI`, `RADAR_NUTSHELL_TIMEOUT_MS`, `RADAR_NUTSHELL_ARABIC`, plus the existing `OLLAMA_*`. The application never downloads a model.
+- 189 new tests in nine `nutshell-*` files (content, prompt, cache, model client, Wikipedia introduction, service, API, isolation, UI); mutation spot-checks found and closed one gap.
 
 ### Security
 - Refreshed `package-lock.json` for two advisories in transitive dependencies of Express: `body-parser` (denial of service, high) and `qs` (denial of service, moderate). `npm audit --omit=dev` now reports 0 vulnerabilities. Express itself stays at 5.2.1.
@@ -18,7 +31,7 @@
 - **Complete Arabic and English interface** from central dictionaries (`public/i18n*.js`): the name «رادار فرص الذكاء الاصطناعي» and the tab title, instant switch without reload, RTL and LTR, remembered. Known server sentences (scorer explanations, evidence claims, collector descriptions, source errors, the legacy engine's fixed text) are mapped to Arabic in the UI only; unknown ones are shown as received. Tests cover key parity, no Arabic outside the dictionaries, and drift against the server files.
 - **Opt-in machine translation** of source titles and descriptions (`public/radar-translate.js`): off by default, display only, original always viewable, no cookies or referrer, capped and cached. It uses Google's unofficial free endpoint, checked once from a real browser; see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
 - `scripts/capture-screenshots.js` (dependency-free, drives a local Chrome or Edge) and `scripts/seed-demo-history.js` (builds a labelled demo copy of a database with synthetic history for pictures). New documentation: [docs/DESIGN.md](docs/DESIGN.md).
-- GitHub Actions workflow: `npm ci`, syntax check, the 36 tests and a start-up check of `/api/health`, on Node 20 and 22.
+- GitHub Actions workflow: `npm ci`, syntax check, the full test suite and a start-up check of `/api/health`, on Node 20 and 22.
 - README sections on the repository history and on how the project was built.
 - **Phase 0 of the expansion plan** ([docs/strategy](docs/strategy/EXPANSION_PLAN.md)):
   - Collector registry (`src/collectors/registry.js`) with source family, licence and commercial-use status; `GET /api/v2/collectors`; `RADAR_COMMERCIAL_MODE` isolates personal-use-only sources.
@@ -44,7 +57,12 @@
 - The six-factor score is now labelled **Legacy score (product.v1), not validated** in the UI and API; its numbers are unchanged. The "Top Opportunities" filter is now "Top (legacy)" and "Multi-source" is "Multi-family".
 - Adapters now fetch through the SSRF-safe client (size and time caps) instead of bare `fetch`.
 - The Reddit adapter is disabled by default (HTTP 403/404 when probed 2026-12-15); `RADAR_ENABLE_REDDIT=1` re-enables it.
-- Database files now carry `schemaVersion` (1). Older files are upgraded on first save, after a backup.
+- Database files now carry `schemaVersion` (currently 2: version 1 adds source families and separate retrieval and observation times, version 2 adds the radar collections and settings). Older files are upgraded on first save, after a backup.
+- All README screenshots are new, taken from the final interface (English and Arabic, light and dark, desktop and phone, every tab, the three states of the summary). They use live data plus synthetic history, and the README says so. New scenes in `scripts/capture-screenshots.js` (`products-en-light`, `business-en-light`, `trends-en-light`, `nutshell-*`), a `--summary-wait` option, and a social preview card (`screenshots/social-preview.png`).
+- README rewritten for the current product; ARCHITECTURE, FEATURES, DATA_SOURCES, DEVELOPMENT, HANDOVER and `.env.example` document the summaries and their settings. `package.json` is version 2.0.0 with an updated description.
+
+### Removed
+- `scripts/start.bat`, a second and older launcher. `Start-Radar.bat` at the top of the repository does the same and more (it installs on first use and collects on start), and nothing referenced the old one.
 
 ## 1.0.0 – 2026-12-06 – First public release
 

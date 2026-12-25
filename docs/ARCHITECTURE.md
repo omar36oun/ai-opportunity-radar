@@ -37,6 +37,16 @@ src/
     image-validator.js    URL/image heuristics + reachability check (SSRF-safe)
     enrich.js             GET /api/enrich – Open Graph / JSON-LD extraction
     execution-pack.js     POST /api/execution-pack – Ollama or rule-based copy
+  nutshell/               "In a nutshell": a plain-language summary of ONE opened item (section "In a nutshell" below)
+    content.js            what a summary may be written from: only text the source wrote, never scores, evidence or your marks
+    prompt.js             the versioned prompt, the fencing of untrusted text, and the checks on what the model wrote back
+    ollama.js             local-model client: probe, one request at a time, timeout, cool-down, choice of an Arabic-capable model
+    intro.js              the Wikipedia introduction of a tracked trend topic, fetched when the topic is opened (SSRF-safe client)
+    cache.js              remembered summaries: a JSON file beside the database, 30 days, 600 entries, atomic writes
+    service.js            decides what to show: ai | excerpt | insufficient | pending; one model run at a time; reader-leaves cancellation
+    router.js             GET /api/v2/opportunities/:id/nutshell?lang=ar|en[&quick=1]
+    text.js               small text helpers (scripts, sentences, cutting)
+    index.js              createNutshell(): the wiring src/app.js uses
   db/store.js             JSON read (corrupt-file recovery), atomic write, backup before schema upgrade
   db/migrations.js        schema versions with reversible up/down steps (pure functions)
   data/seed-products.js   five labelled sample entries for a fresh install
@@ -45,7 +55,7 @@ src/
 shared/profit-calc.js     profit maths, used by the server AND served to the browser at /shared/
 public/                   the browser UI, plain scripts with no build step (see "Browser UI" below and docs/DESIGN.md)
 test/                     node:test suites (only *.test.js plus non-JS fixtures)
-scripts/                  start.bat, check-syntax.js, migrate-db.js, score-report.js, capture-screenshots.js, seed-demo-history.js
+scripts/                  check-syntax.js, migrate-db.js, score-report.js, capture-screenshots.js, seed-demo-history.js, make-social-preview.ps1
 docs/                     this folder; docs/strategy holds the research, the expansion plan and the checkpoint
 ```
 
@@ -90,12 +100,32 @@ Titles are lower-cased, stripped of punctuation, mapped through a small synonym 
 
 The evidence-based path lives in `src/scoring/` and is described in [SCORING.md](SCORING.md). In short: each stored entity is turned into evidence records on every read (observations, inferences, assumptions, each with provenance and timestamps); a relevance gate runs first; the category's scorer scores only the dimensions that have evidence and leaves the rest unknown; `status`, `coverage`, `confidence` and `rankScore` follow from that. The result is attached to API responses as `assessment`; it is **never written to the database**. A registry keeps one active scorer per opportunity category, and a category with no scorer is reported as unsupported instead of being scored with a borrowed methodology.
 
+## In a nutshell
+
+A short plain-language paragraph under the title of the opened item, in the interface language. It is a **reading aid**: it is generated for one item, when that item is opened, and it is separate from the evidence system.
+
+```
+open an item ─► (250 ms pause) ─► GET .../nutshell?quick=1 ─► excerpt at once
+                                  GET .../nutshell         ─► summary replaces it when written
+service.get():  bare item           ─► "not enough information" (no model asked)
+                remembered summary  ─► shown (cache key: id | language | content hash | prompt version | model setting)
+                short source        ─► the source's own words, labelled as an excerpt
+                model reachable?    ─► one run at a time, validated, remembered; else the excerpt with the reason
+```
+
+- **Four answers, never a guess.** `ai` (written by the local model from the source's own text, with the model named), `excerpt` (the source's own first sentences, labelled "not an AI summary"), `insufficient` (the source says too little; the reason is stated) and `pending` (a quick request while the model works). Trend topics have no description of their own, so their Wikipedia introduction is fetched on open (SSRF-safe client, own rate budget, cached) and used as the source, with a link.
+- **Untrusted text.** Source text is flattened to plain text, fenced between two marker lines that carry a fresh random token, and described to the model as data. The answer is then checked: plain text only, one to three sentences, the requested language, no links, no claim of verification, proof, guarantee or score, no leaked markers, no scripts fused inside one word, and (in English) at least one meaningful word shared with the source. A refused answer is remembered, so the model is not asked again, and the reader sees the excerpt instead.
+- **Languages.** Arabic summaries are requested only from a model family whose maker lists Arabic (`ARABIC_FAMILIES` in `ollama.js`). With any other model an Arabic reader receives the English summary, labelled, which the opt-in translation can translate; a source written in Arabic is shown as its own excerpt. `RADAR_NUTSHELL_ARABIC=on|off` overrides this.
+- **Isolation from scoring.** The feature reads only named source-written fields, never writes the database, imports nothing from `src/scoring` or the evidence code, and runs on request only (never during a refresh). `test/nutshell-isolation.test.js` enforces this statically; the API tests prove scores, confidence and evidence status are byte-identical before and after.
+- **Browser.** `public/radar-nutshell.js` keeps one state per item and language, debounces, cancels when you leave the item or change language, and patches only its own block. Everything from a source or the model is escaped.
+
 ## Security design
 
 | Concern | Mitigation |
 | --- | --- |
 | SSRF via `/api/enrich`, image checks, collectors | `util/safe-fetch.js`: http(s) only; all resolved IPs must be public, validated inside the socket `lookup` (no DNS-rebinding gap); redirects followed manually and re-validated; byte and time limits. Collectors add per-source rate budgets |
 | Stored XSS from feed text | Sanitised on ingest; escaped in every browser template (`esc()`); only `http(s)` links, opened with `rel="noopener noreferrer"`; a hostile translation is shown as text |
+| Hostile source text reaching the model ("prompt injection") | Data fenced between randomised markers and never mixed with the rules; the answer is validated and shown only as escaped plain text; the feature cannot change a score, a confidence or an evidence status, whatever the model writes. Not a proof: a model can still paraphrase a boast, so the screen labels the text as model-written and possibly wrong |
 | Unauthenticated write endpoints | Loopback bind by default; warning when `HOST` is changed |
 | Malformed input | Values whitelisted, string sizes capped, JSON body ≤ 100 KB, generic 4xx/5xx JSON errors |
 | Optional API keys | Environment variables only, attached to their own host, never logged, stored or returned |

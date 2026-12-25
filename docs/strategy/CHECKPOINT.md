@@ -4,7 +4,7 @@ Last updated: **2026-12-25**. Read first when resuming.
 
 ## Status - read first
 
-**Nothing is in progress.** The owner's last request (2026-12-25) is finished: a calm neutral dark theme, a complete Arabic and English interface, and the workspace redesign that came before it. Check `git log origin/main` to see whether this branch has been fast-forwarded into `main`.
+**Nothing is in progress.** The owner's last requests (2026-12-25) are finished: the "In a nutshell" summaries, then the repository modernisation and release 2.0.0 (new README and screenshots, versioned documentation), on top of the calm neutral dark theme, the complete Arabic and English interface and the workspace redesign. Check `git log origin/main` to see whether this branch has been fast-forwarded into `main`.
 
 | Item | State |
 | --- | --- |
@@ -18,12 +18,14 @@ Last updated: **2026-12-25**. Read first when resuming.
 | Neutral dark theme and light theme | Done, contrast and neutrality tested |
 | Complete Arabic and English interface, central dictionaries, instant switch | Done, tested; browser audit with zero leaks |
 | Opt-in machine translation of source text | Done, tested; endpoint checked once from a real browser |
+| "In a nutshell" summaries (local Ollama, excerpt, "not enough information"; cache; Arabic gate; grounding check) | Done: 189 tests, mutation spot-checks, run live with `llama3.2` (English good; Arabic from that model is garbled, so it is gated) |
+| Release 2.0.0: README rewrite, new screenshots, social card, CHANGELOG, versioned docs | Done, see the `v2.0.0` tag and GitHub release |
 | One-click `Start-Radar.bat`, refresh on start | Done |
 | Documentation and screenshots | Done (README, DESIGN, ARCHITECTURE, FEATURES, DEVELOPMENT, HANDOVER, DATA_SOURCES, CHANGELOG) |
 
 ### How the last request was verified (2026-12-25)
 
-- `npm test`: 349 of 349 pass (Node 22.23.4). `npm run lint`: 86 files, 0 syntax errors. gitleaks: no leaks in the history or in the working tree. **Node 20 was not run locally** (only Node 22 is installed); the CI matrix is the Node 20 check.
+- `npm test`: 538 of 538 pass (Node 22.23.4; 349 before the summaries plus 189 new). `npm run lint`: 105 files, 0 syntax errors. gitleaks: no leaks in the history or in the working tree. **Node 20 was not run locally** (only Node 22 is installed); the CI matrix is the Node 20 check.
 - Browser audit (headless Edge) of every screen and popup in both languages: AI & Tech, Business, Trends, Products (local and global), Saved, Settings, the refresh panel, the filters, profit and sales-pack sheets. Text, hover texts, accessible names, placeholders, the tab title and the document direction were read. Four combinations (desktop 1440×900 and phone 390×844, each light and dark): **zero leaks**, no page errors. What the audit skips on purpose is content from the sources, repository names and identifiers.
 - Translation endpoint: one real request from a real browser page with a neutral public sentence: HTTP 200, CORS allowed, the response shape the parser expects. The consent, cache and failure logic was exercised in a browser against a stand-in endpoint, so no further third-party traffic was needed.
 - Pictures were reviewed by eye. Dark theme: neutral surfaces, off-white text, no navy or glow. Every colour pair is also asserted by a test.
@@ -32,6 +34,9 @@ Last updated: **2026-12-25**. Read first when resuming.
 
 - The audit scripts were throw-away helpers and are not in the repository; the lasting guards are the tests (`ui.test.js`, `i18n-products.test.js`, `reasons.test.js`, `translate.test.js`). To audit again, rebuild a small headless-browser check that reads text, `title`/`aria-label`/`placeholder` attributes and `document.title` on each screen, or use `scripts/capture-screenshots.js` and look.
 - Screenshots use live data plus **synthetic** history. Reproduce them with `scripts/seed-demo-history.js` and `scripts/capture-screenshots.js` ([DEVELOPMENT.md](../DEVELOPMENT.md#regenerating-screenshots)). Never describe them as real trends.
+- **"In a nutshell".** Code in `src/nutshell/`, client in `public/radar-nutshell.js`, 9 `test/nutshell-*.test.js` files. Rules that must not be broken: only source-written text goes to the model (`content.js`), the answer is validated (`prompt.js`), and nothing in `src/nutshell` may import scoring or evidence code (`nutshell-isolation.test.js` fails if it does). Change the prompt only together with `PROMPT_VERSION`.
+- **Arabic summaries are the open item.** Llama 3.2 (3B and 1B, the only models installed here) writes garbled Arabic, so an Arabic reader gets the labelled English summary unless an Arabic-capable family is installed (`ARABIC_FAMILIES` in `ollama.js`, `RADAR_NUTSHELL_ARABIC`). Nobody has tested those families here. Trying one means downloading roughly 2 GB (for example `qwen2.5:3b`), which needs the owner's approval; then retake the Arabic screenshots.
+- On a CPU-only machine the first summary took about 90 seconds (model load), later ones 4 to 18 seconds. The screenshot script's `--summary-wait` exists for that reason.
 - `openDetailsSheet` in `public/app.js` (the old product details popup) is no longer reachable from the UI. It was left in place on purpose; remove it with its styles in a cleanup.
 - Text from sources (titles, quotes, repository names) is shown as received. Server sentences with no entry in `public/i18n-reasons.js` appear in English even in the Arabic interface, which is deliberate.
 - Other Claude sessions may have worked in this repository earlier (for example the `polish/ci-and-docs` branch). Do not assume any branch is disposable; never force-push.

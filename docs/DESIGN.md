@@ -35,7 +35,7 @@ Above the workspace: the header (name, last update, theme and language buttons, 
 
 - **What's-new strip.** Counters for new signals, evidence that improved or weakened, high scores on thin evidence, and followed items that changed; each one filters the list. At each refresh (when the previous one is old enough) the server stores a compact snapshot of every item's status and score as the *baseline*. The strip compares the present with it. The very first run has nothing to compare with, so nothing is called new.
 - **Toolbar** (radar categories): search, sort, minimum coverage, evidence chips (with counts), CSV export.
-- **Reading pane.** The top is identical in every category so the eye learns where things are: kind, title and link, then the four-cell *honesty matrix* (status, score, confidence, coverage; unknown cells say so), then a plain warning when one applies. The middle block depends on what the evidence is made of:
+- **Reading pane.** The top is identical in every category so the eye learns where things are: kind, title and link, then the **"In a nutshell" block** (below), then the four-cell *honesty matrix* (status, score, confidence, coverage; unknown cells say so), then a plain warning when one applies. The middle block depends on what the evidence is made of:
 
   | Category | Middle block |
   | --- | --- |
@@ -44,6 +44,16 @@ Above the workspace: the header (name, last update, theme and language buttons, 
   | Trends | Weekly Wikipedia readership chart with the topic's usual level as a dashed line; cross-source capsules, or "a single source so far" |
   | Products | The evidence assessment (`product.v2`): each dimension with its reason, and "what to verify next" |
 
+- **"In a nutshell" block** (`public/radar-nutshell.js`, styles `.rx-nut*` in `radar.css`). A quiet panel directly under the title: a start-edge accent bar (the accent colour only when a model wrote the text), the heading «باختصار، ما الفكرة؟» / "In a nutshell", one to three sentences, and a small footer that says who wrote it and from what. It never competes with the honesty matrix: no score colours, no badge. The four states:
+
+  | State | What the reader sees |
+  | --- | --- |
+  | Model-written | The text, a footer naming the model and the source field used, and the sentence that it can be wrong and never affects the score, the confidence or the status |
+  | Excerpt | The source's own first sentences with the tag "excerpt from the source, not an AI summary", and a short reason (no model installed, the model did not answer, the answer was refused) |
+  | Not enough information | A plain sentence saying the source gives too little, and the reason; no model is asked |
+  | Working | The excerpt at once, replaced by the summary when it arrives (a quick request first, the model request second) |
+
+  On an Arabic page with a model that cannot write Arabic the block shows the English summary, tagged «ملخص مكتوب بالإنجليزية» with a hint, the text marked `dir="ltr"` and offered to the opt-in translation (`data-tr="block"`). The block keeps one state per item and language, waits 250 ms before asking (fast arrow-key browsing asks nothing), cancels when you leave the item or change language, and escapes everything it receives.
 - **Decision column.** Watch, promising, dismiss, the gated "I validated it", a note and a short history. Your marks are stored separately from the radar's output and survive every refresh. Products keep their own three ratings plus the profit calculator and the sales pack.
 
 ### Charts (`public/radar-charts.js`)
@@ -153,9 +163,14 @@ All images are in [`../screenshots/`](../screenshots/). They show **live data co
 | --- | --- |
 | `ai-tech-ar-light.png`, `ai-tech-ar-dark.png` | AI & Tech workspace in Arabic, both themes |
 | `ai-tech-en-dark.png` | The same screen in English (left-to-right) |
-| `business-ar-dark.png` | Business: a stated problem quoted as written |
-| `trends-ar-dark.png` | Trends: weekly readership chart with the topic's usual level |
+| `products-en-light.png`, `business-en-light.png`, `trends-en-light.png` | The other three tabs in English, light theme |
+| `business-ar-dark.png` | Business: a stated problem quoted as written; on the Arabic page the model's English summary is tagged as such |
+| `trends-ar-dark.png` | Trends: weekly readership chart with the topic's usual level, and the Wikipedia-based summary |
 | `products-ar-dark.png` | Products: the original product engine, rows instead of shop cards |
+| `nutshell-ai-en-light.png`, `mobile-nutshell-en-light.png` | "In a nutshell" written by the local model, on desktop and on a phone |
+| `nutshell-excerpt-en-dark.png` | The summary with no model installed: the source's own words, labelled as an excerpt |
+| `nutshell-insufficient-ar-light.png` | The summary when the source says too little |
+| `social-preview.png` | The 1280×640 card for the repository's social preview: a real screenshot plus text, built by `scripts/make-social-preview.ps1` (Windows PowerShell). GitHub accepts it only through Settings, not through an API |
 | `profit-calculator-ar-dark.png`, `execution-pack-ar-dark.png` | The profit calculator and the sales pack (rule-based fallback; no model was running) |
 | `settings-ar-dark.png` | Settings: default costs, tracked topics, source switches with their licence status |
 | `mobile-list-ar-dark.png`, `mobile-detail-ar-dark.png` | Phone: the list, and one item |

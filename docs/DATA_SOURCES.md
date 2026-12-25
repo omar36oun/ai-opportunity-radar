@@ -82,6 +82,13 @@ terms and change its `commercialUse` only with a documented decision.**
 
 ---
 
+# Network use of "In a nutshell"
+
+| What | Where it goes | Notes |
+| --- | --- | --- |
+| The summary itself | A local Ollama server on loopback (`OLLAMA_BASE_URL`, default `http://127.0.0.1:11434`) | Nothing leaves the machine. The address comes from the environment only, never from a request. No model is ever downloaded by the app |
+| The introduction of a tracked trend topic | `https://{en,ar}.wikipedia.org/api/rest_v1/page/summary/{title}`, through the SSRF-safe client, at most 30 requests a minute, only when such a topic is opened | Public, no key. Wikipedia text is available under CC BY-SA 4.0; the page shows the source name and a link. Stored only in the local summary cache. Personal use until reviewed, like the other radar sources |
+
 # Third-party service used by the browser: machine translation (opt-in)
 
 The only request the *browser* makes to a third party is the optional translation of source titles and descriptions
