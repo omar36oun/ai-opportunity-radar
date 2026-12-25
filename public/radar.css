@@ -463,3 +463,28 @@ html[dir="ltr"] .rx-title { text-align: left; }
 
 .rx-icon { flex: 0 0 auto; }
 html[dir="ltr"] .rx-icon-dir { transform: scaleX(-1); }
+
+/* ---- In a nutshell: the plain-language block under the title ----------------------------------------------------
+   Neutral on purpose. Colour on this screen means evidence, so nothing here borrows an evidence colour: a summary
+   by the local model is told apart from the source's own excerpt by its label and a teal edge, not by a verdict colour. */
+
+.rx-nut { margin: 14px 0 0; padding: 12px 14px; background: var(--surface-2); border: 1px solid var(--border); border-inline-start: 3px solid var(--border-strong); border-radius: var(--r-md); }
+.rx-nut[data-mode="ai"] { border-inline-start-color: var(--accent); }
+.rx-nut-h { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.rx-nut-text { margin: 0; font-size: 15.5px; line-height: 1.8; color: var(--text); overflow-wrap: anywhere; }
+.rx-nut-tag { margin: 0 0 4px; font-size: 12px; line-height: 1.7; color: var(--muted); font-weight: 600; }
+.rx-nut-foot { display: flex; gap: 6px; align-items: flex-start; margin: 8px 0 0; font-size: 12px; line-height: 1.7; color: var(--muted); }
+.rx-nut-foot svg { margin-block-start: 3px; }
+.rx-nut-hint { margin: 8px 0 0; font-size: 12.5px; line-height: 1.7; color: var(--muted); }
+.rx-nut-none { display: flex; gap: 8px; align-items: flex-start; margin: 0; font-size: 14px; line-height: 1.75; color: var(--text); }
+.rx-nut-none svg { margin-block-start: 4px; color: var(--muted); }
+.rx-nut-actions { margin: 8px 0 0; }
+.rx-nut-retry { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--primary); background: var(--card); border: 1px solid var(--border-strong); border-radius: var(--r-md); cursor: pointer; }
+.rx-nut-retry:hover { background: var(--primary-soft); }
+.rx-nut-wait { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
+.rx-nut-dot { flex: 0 0 auto; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--accent); animation: rx-nut-pulse 1.4s ease-in-out infinite; }
+.rx-nut-skel { display: grid; gap: 8px; }
+.rx-nut-skel i { display: block; block-size: 11px; border-radius: 6px; background: var(--border); animation: rx-nut-pulse 1.4s ease-in-out infinite; }
+.rx-nut-skel i:last-child { inline-size: 62%; }
+@keyframes rx-nut-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+@media (prefers-reduced-motion: reduce) { .rx-nut-dot, .rx-nut-skel i { animation: none; } }

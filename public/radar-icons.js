@@ -51,7 +51,9 @@
     sun: "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6\"/>",
     moon: "<path d=\"M20 14.2A8.2 8.2 0 0 1 9.8 4 8.2 8.2 0 1 0 20 14.2z\"/>",
     filter: "<path d=\"M3 5h18l-7 8.5V20l-4-2v-4.5L3 5z\"/>",
-    lock: "<rect x=\"5\" y=\"10.5\" width=\"14\" height=\"10\" rx=\"2\"/><path d=\"M8 10.5V8a4 4 0 0 1 8 0v2.5\"/>"
+    lock: "<rect x=\"5\" y=\"10.5\" width=\"14\" height=\"10\" rx=\"2\"/><path d=\"M8 10.5V8a4 4 0 0 1 8 0v2.5\"/>",
+    spark: "<path d=\"M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9L11 3z\"/><path d=\"M19 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7.7-1.8z\"/>",
+    quote: "<path d=\"M9.5 7H6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h2.5c0 2-1 3.2-3 3.5M19 7h-3.5a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1H18c0 2-1 3.2-3 3.5\"/>"
   };
 
   // Icons that point somewhere must mirror with the text direction (back arrow, chevrons).

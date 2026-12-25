@@ -283,8 +283,8 @@
       : techBlock(item, detail);
     return "<div class=\"rx-pane-inner\" data-status=\"" + esc(a.status || "") + "\">" +
       "<button class=\"rx-back\" data-act=\"back\">" + R.icon("back", 18) + "<span>" + esc(t("pane.back")) + "</span></button>" +
-      headerHtml(item) +
-      (item.summary && item.src === "radar" ? "<p class=\"rx-ph-sum\" dir=\"auto\" data-tr=\"block\">" + esc(root.RadarReasons ? root.RadarReasons.explain(item.summary) : item.summary) + "</p>" : "") +
+      headerHtml(item) + (R.nutshell ? R.nutshell.html(item) : "") +
+      (item.summary && item.src === "radar" ? "<p class=\"rx-ph-sum\" dir=\"auto\" data-tr=\"block\"" + (R.nutshell && R.nutshell.coversSummary(item) ? " hidden" : "") + ">" + esc(root.RadarReasons ? root.RadarReasons.explain(item.summary) : item.summary) + "</p>" : "") +
       matrixHtml({ a: a, flags: item.flags }) + flagBannerHtml(full) +
       middle + diffHtml(item) + unknownsHtml(a, detail) + dimsHtml(a) +
       (item.src === "radar" ? evidenceHtml(a, detail) : "") + (item.src === "radar" ? sourcesHtml(item) : "") +

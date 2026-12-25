@@ -23,6 +23,7 @@ const SEED_PRODUCTS = require('./data/seed-products');
 const { readRaw, readFull, writeAtomic } = require('./db/store');
 const { createRadarRunner } = require('./radar/runner');
 const { createRadarApi, RADAR_CATEGORIES, flagsOf } = require('./radar/api');
+const { createNutshell } = require('./nutshell');
 
 const RATINGS = new Set(['winner', 'maybe', 'skip', 'none']);
 
@@ -91,13 +92,15 @@ function hydrateProductEntity(p) {
 }
 
 /**
- * @param {{dbFile?:string, runAdapters?:Function, radarRunner?:object, now?:Function}} [options]
+ * @param {{dbFile?:string, runAdapters?:Function, radarRunner?:object, now?:Function, nutshell?:{ollama?:object, intro?:object}}} [options]
  *   dbFile      – path of the JSON database (default: data/hunter-db.json)
  *   runAdapters – override the product discovery runner (used by tests). Supplying it also
  *                 switches the radar collectors off, so a test app never reaches the network
  *                 unless it passes its own radarRunner as well.
  *   radarRunner – { run({settings, force}) -> {signals, report}, budgets } replacing the real runner
  *   now         – clock in epoch ms
+ *   nutshell    – replacements for the "In a nutshell" feature's model and Wikipedia lookup (used by tests).
+ *                 Supplying runAdapters also keeps that feature offline: no model, no Wikipedia.
  */
 function createApp(options) {
   const opts = options || {};
@@ -147,6 +150,25 @@ function createApp(options) {
   app.use(express.static(path.join(ROOT, 'public')));
   app.use(enrichRouter);
   app.use(executionPackRouter);
+
+  // "In a nutshell": a plain-language sentence or two under an opportunity's title. Display-only and read-only:
+  // it is handed a lookup function and nothing else, so it cannot reach the database writer or any scorer.
+  const nutshell = createNutshell({
+    dbFile: dbFile,
+    now: nowFn,
+    offline: Boolean(opts.runAdapters),
+    ollama: opts.nutshell && opts.nutshell.ollama,
+    intro: opts.nutshell && opts.nutshell.intro,
+    find: function (id) {
+      if (id.startsWith('opp-')) {
+        const e = readFull(dbFile).opportunities.find(function (x) { return x.id === id; });
+        return e ? { kind: 'entity', item: e } : null;
+      }
+      const p = loadDb().products.find(function (x) { return x.id === id; });
+      return p ? { kind: 'product', item: p } : null;
+    }
+  });
+  app.use(nutshell.router);
 
   app.get('/api/health', function (req, res) {
     res.json({ ok: true, uptimeSeconds: Math.round(process.uptime()) });

@@ -21,7 +21,7 @@ const html = read('index.html');
 const appJs = read('app.js');
 const i18nJs = read('i18n.js');
 // The radar workspace is several small files that share one namespace, RadarUI. Order = dependency order.
-const radarFiles = ['i18n-radar.js', 'radar-core.js', 'radar-icons.js', 'radar-charts.js', 'radar-rows.js', 'radar-detail.js', 'radar-view.js', 'radar-settings.js'];
+const radarFiles = ['i18n-radar.js', 'radar-core.js', 'radar-icons.js', 'radar-charts.js', 'radar-rows.js', 'radar-nutshell.js', 'radar-detail.js', 'radar-view.js', 'radar-settings.js'];
 const radarJs = radarFiles.map((f) => read(f));
 
 function load() {

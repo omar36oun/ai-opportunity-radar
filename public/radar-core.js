@@ -83,6 +83,7 @@
     var o = options || {};
     var init = { method: o.method || "GET", headers: {} };
     if (o.body !== undefined) { init.headers["Content-Type"] = "application/json"; init.body = JSON.stringify(o.body); }
+    if (o.signal) init.signal = o.signal;
     return fetch(path, init).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (d) {
         if (!r.ok || d.ok === false) throw new Error(d.error || ("HTTP " + r.status));

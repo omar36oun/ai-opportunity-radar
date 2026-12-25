@@ -211,14 +211,30 @@
     }).join("") + "<a class=\"rx-more-link\" href=\"#rxDecide\">" + esc(t("decide.more")) + "</a></div>";
   }
 
+  /**
+   * The "In a nutshell" block changed (a request answered): redraw just that block, and only while its item is still
+   * open. The item's own summary line comes back when the block no longer repeats it.
+   */
+  function patchNutshell(id) {
+    var item = S.selected ? find(S.selected) : null;
+    var box = R.el("rxNut");
+    if (!item || item.id !== id || !box || !R.nutshell) return;
+    box.outerHTML = R.nutshell.html(item);
+    var fresh = R.el("rxNut");
+    var next = fresh && fresh.nextElementSibling;
+    if (next && next.className === "rx-ph-sum") next.hidden = R.nutshell.coversSummary(item);
+    translated(fresh);
+  }
+
   function renderPane() {
     var pane = R.el("rxPane");
     if (!pane) return;
     var item = S.selected ? find(S.selected) : null;
-    if (!item) { pane.innerHTML = R.emptyPaneHtml(); return; }
+    if (!item) { if (R.nutshell) R.nutshell.cancel(); pane.innerHTML = R.emptyPaneHtml(); return; }
     var detail = S.details[item.id];
     pane.innerHTML = R.paneHtml(item, detail || null) + (detail === false ? "<div class=\"rx-muted\">" + esc(t("details.loadFailed")) + "</div>" : "") + quickBar(item);
     translated(pane);
+    if (R.nutshell) R.nutshell.ensure(item, patchNutshell);   // the summary is fetched for the open item only, never for the whole list
     if (item.src === "product" && typeof loadEvidencePane === "function") loadEvidencePane(item.id);
   }
 
@@ -287,6 +303,7 @@
       if (S.category !== cat || S.mode !== "radar") return;   // the user moved on while it loaded
       S.allItems = (d.opportunities || []).map(R.fromRadar);
       S.details = {};
+      if (R.nutshell) R.nutshell.reset();
       renderAll();
     }).catch(function () {
       var b = R.el("rxList");
@@ -395,6 +412,10 @@
   R.actions["save-note"] = function (n) {
     var item = find(n.getAttribute("data-id"));
     if (item && item.src === "radar") saveUser(item, (item.user && item.user.state) || "none", userNote(item));
+  };
+  R.actions["nut-retry"] = function (n) {
+    var item = find(n.getAttribute("data-id"));
+    if (item && R.nutshell) R.nutshell.retry(item, patchNutshell);
   };
   R.actions.rate = function (n) { if (typeof rateItem === "function") rateItem(n.getAttribute("data-id"), n.getAttribute("data-rating")); };
   R.actions.profit = function (n) { if (typeof openProfitSheet === "function") openProfitSheet(n.getAttribute("data-id")); };
