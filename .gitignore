@@ -3,6 +3,12 @@ node_modules/
 hunter-db.json
 image-cache.json
 sales-kit-cache.json
+nutshell-cache.json
+# files the store writes beside the database: backups made before a schema upgrade, atomic-write temporaries
+hunter-db.json.*
+nutshell-cache.json.*
+image-cache.json.*
+*.tmp
 .env
 .env.*
 !.env.example

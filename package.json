@@ -1,7 +1,7 @@
 {
   "name": "ai-opportunity-radar",
-  "version": "1.0.0",
-  "description": "Lightweight local radar that collects public product and trend signals, resolves duplicates across sources, scores them and estimates unit profit.",
+  "version": "2.0.0",
+  "description": "Local-first radar for products, AI and developer tools, business problems and trends: public signals scored on the evidence behind them, with what is unknown shown openly. Arabic and English.",
   "main": "server.js",
   "private": true,
   "license": "UNLICENSED",
