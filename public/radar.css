@@ -87,3 +87,18 @@
 .topic { background: var(--primary-soft); color: var(--primary); border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 12.5px; display: inline-flex; gap: 6px; align-items: center; }
 .topic .x { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 12px; padding: 0 6px; }
 #userNote { width: 100%; margin: 8px 0; resize: vertical; }
+
+/* ---- compact product rows (replaces the shop-style cards) ---- */
+.products-grid:has(.p-row) { grid-template-columns: 1fr; gap: 8px; }
+.p-row { display: flex; gap: 12px; align-items: center; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.p-thumb { flex: 0 0 52px; height: 52px; display: flex; align-items: center; justify-content: center; background: #F3F4F6; border-radius: 8px; overflow: hidden; cursor: pointer; }
+.thumb { width: 100%; height: 100%; object-fit: cover; }
+.thumb.logo { width: 24px; height: 24px; object-fit: contain; opacity: 0.85; }
+.thumb.letter { font-weight: 700; font-size: 20px; color: var(--muted); }
+.p-main { flex: 1; min-width: 0; cursor: pointer; }
+.p-line1 { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.p-row .p-title-ar { margin: 4px 0; font-size: 14.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.p-facts { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: var(--muted); }
+.p-side { display: flex; gap: 4px; flex: 0 0 auto; }
+.p-side .act-btn, .p-side .btn-outline { padding: 6px 8px; }
+@media (max-width: 560px) { .p-row { flex-wrap: wrap; } .p-side { width: 100%; justify-content: flex-end; } }

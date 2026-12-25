@@ -110,7 +110,9 @@
     "rs.save": "حفظ إعدادات الرادار",
     "rs.saved": "تم حفظ إعدادات الرادار",
     "rs.saveFailed": "تعذّر حفظ الإعدادات",
-    "rs.exportSaved": "المحفوظات فقط"
+    "rs.exportSaved": "المحفوظات فقط",
+    "row.net": "صافي (افتراضي)",
+    "row.netHint": "تقدير بافتراضات قابلة للتعديل وليس سعراً مقيساً"
   };
 
   var EN = {
@@ -212,7 +214,9 @@
     "rs.save": "Save radar settings",
     "rs.saved": "Radar settings saved",
     "rs.saveFailed": "Could not save the settings",
-    "rs.exportSaved": "Saved only"
+    "rs.exportSaved": "Saved only",
+    "row.net": "Net (assumed)",
+    "row.netHint": "An estimate from adjustable assumptions, not a measured price"
   };
 
   Object.keys(AR).forEach(function (k) { root.I18N.dictionary.ar[k] = AR[k]; });

@@ -425,54 +425,58 @@ function renderList() {
     return;
   }
 
-  grid.innerHTML = list.map(function(p) {
-    var isLoc = p.mode === "local";
-    var hasValidImg = isVerifiedSafeImageUrl(p);
-    var imgHtml = hasValidImg
-      ? "<img src=\"" + esc(p.imageUrl) + "\" loading=\"lazy\" onerror=\"handleImgError(this)\" alt=\"\" />"
-      : "<div class=\"no-image-placeholder\"><span class=\"box-icon\">📦</span><span class=\"no-img-text\">No verified image</span></div>";
+  grid.innerHTML = list.map(productRow).join("");
+}
 
-    var costDisp = p.costUsd || (isLoc ? ("₪" + (p.supplierCostNum || 38)) : ("$" + (p.supplierCostNum || 12)));
-    var sellDisp = isLoc ? ("₪" + (p.sellPriceNum || 159)) : ("$" + (p.sellPriceNum || 49.99));
-    var netDisp = isLoc ? ("₪" + p.netProfitNum) : ("$" + p.netProfitNum);
-    var scoreVal = (p.sixRules && p.sixRules.overallScore != null) ? p.sixRules.overallScore : null;
+/**
+ * Thumbnail of a product row, in order of honesty: a verified product image; otherwise the logo
+ * (favicon) of the site the signal came from, drawn small and labelled as illustrative; otherwise
+ * a letter. A logo is never presented as the product's picture.
+ */
+function thumbHtml(p) {
+  if (isVerifiedSafeImageUrl(p)) {
+    return "<img class=\"thumb\" src=\"" + esc(p.imageUrl) + "\" loading=\"lazy\" alt=\"\" onerror=\"thumbFallback(this)\" />";
+  }
+  var dom = String(p.domain || ((p.sources && p.sources[0] && p.sources[0].domain) || "")).replace(/[^a-z0-9.-]/gi, "");
+  var letter = esc(String(p.title || "?").charAt(0).toUpperCase());
+  var fav = dom ? "<img class=\"thumb logo\" src=\"https://" + esc(dom) + "/favicon.ico\" alt=\"\" referrerpolicy=\"no-referrer\" title=\"" + esc(dom) + " (logo of the source, illustrative)\" onerror=\"thumbFallback(this)\" />" : "";
+  return fav + "<span class=\"thumb letter\"" + (dom ? " style=\"display:none\"" : "") + ">" + letter + "</span>";
+}
 
-    return (
-      "<article class=\"p-card\">" +
-        "<div>" +
-          "<div class=\"p-image-wrap\" onclick=\"openDetailsSheet('" + esc(p.id) + "')\">" +
-            imgHtml +
-          "</div>" +
-          "<div class=\"p-content\" onclick=\"openDetailsSheet('" + esc(p.id) + "')\">" +
-            "<h3 class=\"p-title-ar\">" + esc(p.titleAr || p.title) + "</h3>" +
-            "<div class=\"p-title-en\">" + esc(p.title) + "</div>" + sampleBadge(p) +
-            assessRow(p) +
-            "<div class=\"price-profit-row\">" +
-              "<div class=\"pp-item\"><small>Cost</small><strong class=\"ltr\">" + costDisp + "</strong></div>" +
-              "<div class=\"pp-item\"><small>Sell</small><strong class=\"ltr\">" + sellDisp + "</strong></div>" +
-              "<div class=\"pp-item net\"><small>Net</small><strong class=\"ltr\">" + netDisp + "</strong></div>" +
-            "</div>" +
-            "<div class=\"score-sources-row\">" +
-              "<span title=\"product.v1: keyword heuristic kept for comparison. Not evidence-based and not a validated opportunity score.\">Legacy score: <b class=\"ltr\">" + (scoreVal == null ? "—" : scoreVal + "/100") + "</b></span>" +
-              "<span title=\"Independent source families. Adapter hits: " + (p.sourceCount || 1) + ". Several adapters can read the same index (all Google News searches are one family).\">Source families: <b class=\"ltr\">" + (p.familyCount || 1) + "</b></span>" +
-              "<span title=\"" + esc(priceChipHint(p)) + "\">" + priceChipLabel(p) + "</span>" +
-            "</div>" +
-          "</div>" +
-        "</div>" +
-        "<div class=\"p-actions\">" +
-          "<div class=\"rate-row\">" +
-            "<button class=\"act-btn " + (p.rating === "winner" ? "active-winner" : "") + "\" onclick=\"rateItem('" + esc(p.id) + "', 'winner', event)\">🔥 أريده</button>" +
-            "<button class=\"act-btn " + (p.rating === "maybe" ? "active-maybe" : "") + "\" onclick=\"rateItem('" + esc(p.id) + "', 'maybe', event)\">🤔 دراسة</button>" +
-            "<button class=\"act-btn " + (p.rating === "skip" ? "active-skip" : "") + "\" onclick=\"rateItem('" + esc(p.id) + "', 'skip', event)\">❌ تخطي</button>" +
-          "</div>" +
-          "<div class=\"tool-row\">" +
-            "<button class=\"btn-outline\" onclick=\"copySummary('" + esc(p.id) + "', event)\">📋 نسخ</button>" +
-            "<button class=\"btn-primary\" onclick=\"openExecSheet('" + esc(p.id) + "', event)\">🚀 جهّز البيع</button>" +
-          "</div>" +
-        "</div>" +
-      "</article>"
-    );
-  }).join("");
+function thumbFallback(img) {
+  img.style.display = "none";
+  var next = img.nextElementSibling;
+  if (next) next.style.display = "";
+}
+
+/** One compact row per product: what it is, how strong the evidence is, where it came from, what to do. */
+function productRow(p) {
+  var a = p.assessment || {};
+  var src = (p.sources || []).map(function(s) { return s.source; }).filter(function(x, i, l) { return x && l.indexOf(x) === i; }).slice(0, 3).join(" · ");
+  var seen = String(p.lastSeen || p.firstSeen || "").slice(0, 10);
+  var isLoc = p.mode === "local";
+  var net = isLoc ? ("₪" + p.netProfitNum) : ("$" + p.netProfitNum);
+  var id = esc(p.id);
+  return "<article class=\"p-row\">" +
+    "<div class=\"p-thumb\" onclick=\"openDetailsSheet('" + id + "')\">" + thumbHtml(p) + "</div>" +
+    "<div class=\"p-main\" onclick=\"openDetailsSheet('" + id + "')\">" +
+      "<div class=\"p-line1\">" + statusChip(a) + sampleBadge(p) + "</div>" +
+      "<h3 class=\"p-title-ar\" dir=\"auto\">" + esc(p.titleAr || p.title) + "</h3>" +
+      "<div class=\"p-facts\">" +
+        (a.rankScore != null ? "<span>" + esc(t("card.evidenceRank")) + " <b class=\"ltr\">" + esc(a.rankScore) + "</b></span>" : "") +
+        "<span>" + esc(t("card.families")) + " <b class=\"ltr\">" + (p.familyCount || 1) + "</b></span>" +
+        (seen ? "<span class=\"ltr\">" + esc(seen) + "</span>" : "") +
+        (src ? "<span dir=\"auto\">" + esc(src) + "</span>" : "") +
+        "<span title=\"" + esc(t("row.netHint")) + "\">" + esc(t("row.net")) + " <b class=\"ltr\">" + esc(net) + "</b> " + priceChipLabel(p) + "</span>" +
+      "</div>" +
+    "</div>" +
+    "<div class=\"p-side\">" +
+      "<button class=\"act-btn " + (p.rating === "winner" ? "active-winner" : "") + "\" onclick=\"rateItem('" + id + "', 'winner', event)\">🔥</button>" +
+      "<button class=\"act-btn " + (p.rating === "maybe" ? "active-maybe" : "") + "\" onclick=\"rateItem('" + id + "', 'maybe', event)\">🤔</button>" +
+      "<button class=\"act-btn " + (p.rating === "skip" ? "active-skip" : "") + "\" onclick=\"rateItem('" + id + "', 'skip', event)\">❌</button>" +
+      "<button class=\"btn-outline\" onclick=\"openExecSheet('" + id + "', event)\">🚀</button>" +
+    "</div>" +
+  "</article>";
 }
 
 function resetAllFilters() {
