@@ -1,77 +1,245 @@
 'use strict';
 /**
- * Captures real screenshots of the running app into ./screenshots.
+ * Captures the documentation screenshots from a RUNNING instance of the app.
  *
- * Prerequisites (not project dependencies):
- *   npm install --no-save playwright-core     # and a locally installed Chrome or Edge
- *   npm start                                 # in another terminal
- *   node scripts/capture-screenshots.js
+ *   1. Start the app with the data you want to show:   npm start
+ *   2. Run this script:                                 node scripts/capture-screenshots.js
  *
- * Environment: BASE_URL (default http://127.0.0.1:5050), BROWSER_CHANNEL (default "chrome").
+ * Options (all optional)
+ *   --base <url>      address of the running app (default http://127.0.0.1:5050, or $BASE_URL)
+ *   --out <folder>    where the PNG files are written (default ./screenshots)
+ *   --only <a,b,...>  capture only the named scenes (names are listed in SCENES below)
+ *
+ * Environment
+ *   BROWSER_PATH      full path of an Edge / Chrome / Chromium executable, if it is not found automatically
+ *
+ * How it works
+ *   No dependencies. The script starts a locally installed Chromium-based browser in headless mode with a
+ *   throw-away profile and talks to it over the Chrome DevTools Protocol (a WebSocket the browser opens
+ *   on a free local port). For every scene it sets the language and theme in the page's localStorage,
+ *   reloads, runs a few page-level functions (switch category, open a row, open a sheet) and saves a PNG.
+ *   It never clicks "Update all", so it makes no network request of its own: it shows what the server
+ *   already holds.
+ *
+ * Requirements
+ *   Node 22 or newer (it uses the built-in WebSocket). On Node 20.10+ run it as
+ *   `node --experimental-websocket scripts/capture-screenshots.js`.
+ *
+ * Honesty rule for the pictures
+ *   A screenshot is only as honest as its data. The README pictures come from a real refresh plus
+ *   SYNTHETIC history added by scripts/seed-demo-history.js, and the README says so. If you capture
+ *   your own data instead, describe it accordingly.
  */
-const path = require('path');
 const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
 
-let chromium;
-try {
-  ({ chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core'));
-} catch (e) {
-  console.error('playwright-core is not installed. Run: npm install --no-save playwright-core');
-  process.exit(1);
+// ---------------------------------------------------------------------------------------------
+// Scenes
+// ---------------------------------------------------------------------------------------------
+
+const DESKTOP = { width: 1440, height: 1200, mobile: false, scale: 1 };
+const PHONE = { width: 390, height: 844, mobile: true, scale: 2 };
+
+// Small page-side snippets. They call the app's own global functions, so they stay in sync with the UI.
+const go = {
+  category: (id) => "setNav('radar'); RadarUI.setCategory('" + id + "')",
+  // Selects the i-th visible row (opens the reading pane on desktop, the detail screen on a phone).
+  row: (i) => '(function () { var rows = RadarUI.state.visible; if (rows && rows[' + i + ']) RadarUI.select(rows[' + i + '].id); })()',
+  // Selects the first visible row that has a growth chart (two or more numeric readings), else row i.
+  // A fresh database has no history yet, so the fallback keeps the script working on day one.
+  chartRow: (i) => '(function () { var rows = RadarUI.state.visible || []; var pick = rows.filter(function (r) {' +
+    ' return r.series && Array.isArray(r.series.points) && r.series.points.filter(function (p) { return p && typeof p.value === "number"; }).length >= 2; })[0] || rows[' + i + '];' +
+    ' if (pick) RadarUI.select(pick.id); })()',
+  // Applies a sheet opener (openProfitSheet, openExecSheet) to the product the list ranks first,
+  // falling back to the first stored product.
+  product: (call) => '(function () { var rows = RadarUI.state.visible || [];' +
+    ' var top = rows.filter(function (r) { return products.some(function (x) { return x.id === r.id; }); })[0];' +
+    ' var p = top ? products.find(function (x) { return x.id === top.id; }) : products[0]; if (p) ' + call + '(p.id); })()',
+  nav: (tab) => "setNav('" + tab + "')",
+  // On a phone the app starts on the list; make sure the list is what the picture shows.
+  listView: "document.getElementById('rx') && document.getElementById('rx').setAttribute('data-view', 'list')",
+  // Scrolls the page so the first list row is near the top (the list sits below the header and the filters).
+  scrollToList: "(function () { var row = document.querySelector('.rx-row'); if (row) { row.scrollIntoView({ block: 'start' }); window.scrollBy(0, -80); } })()"
+};
+
+// name: file name without ".png"; lang: ar | en; theme: light | dark; steps: page code run in order.
+const SCENES = [
+  { name: 'ai-tech-ar-light', lang: 'ar', theme: 'light', device: DESKTOP, steps: [go.category('ai-tech'), go.chartRow(1)] },
+  { name: 'ai-tech-ar-dark', lang: 'ar', theme: 'dark', device: DESKTOP, steps: [go.category('ai-tech'), go.chartRow(1)] },
+  { name: 'ai-tech-en-dark', lang: 'en', theme: 'dark', device: DESKTOP, steps: [go.category('ai-tech'), go.chartRow(1)] },
+  { name: 'business-ar-dark', lang: 'ar', theme: 'dark', device: DESKTOP, steps: [go.category('business'), go.row(0)] },
+  { name: 'trends-ar-dark', lang: 'ar', theme: 'dark', device: DESKTOP, steps: [go.category('market-trend'), go.chartRow(1)] },
+  { name: 'products-ar-dark', lang: 'ar', theme: 'dark', device: DESKTOP, steps: [go.category('product'), "setMode('local')", go.row(0)] },
+  { name: 'profit-calculator-ar-dark', lang: 'ar', theme: 'dark', device: DESKTOP, steps: [go.category('product'), go.product('openProfitSheet')] },
+  { name: 'execution-pack-ar-dark', lang: 'ar', theme: 'dark', device: DESKTOP, steps: [go.category('product'), go.product('openExecSheet')] },
+  { name: 'settings-ar-dark', lang: 'ar', theme: 'dark', device: DESKTOP, steps: [go.nav('settings')] },
+  { name: 'mobile-list-ar-dark', lang: 'ar', theme: 'dark', device: PHONE, steps: [go.category('ai-tech'), go.listView, go.scrollToList] },
+  { name: 'mobile-detail-ar-dark', lang: 'ar', theme: 'dark', device: PHONE, steps: [go.category('ai-tech'), go.chartRow(1)] }
+];
+
+// ---------------------------------------------------------------------------------------------
+// Command line
+// ---------------------------------------------------------------------------------------------
+
+function parseArgs(argv) {
+  const out = {};
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i].startsWith('--')) out[argv[i].slice(2)] = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true;
+  }
+  return out;
 }
 
-const BASE_URL = process.env.BASE_URL || 'http://127.0.0.1:5050';
-const OUT = path.join(__dirname, '..', 'screenshots');
-fs.mkdirSync(OUT, { recursive: true });
+const args = parseArgs(process.argv.slice(2));
+const BASE = String(args.base || process.env.BASE_URL || 'http://127.0.0.1:5050').replace(/\/+$/, '');
+const OUT = path.resolve(typeof args.out === 'string' ? args.out : path.join(__dirname, '..', 'screenshots'));
+const ONLY = typeof args.only === 'string' ? args.only.split(',') : null;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function shot(page, name, options) {
-  await page.waitForTimeout(400);
-  await page.screenshot(Object.assign({ path: path.join(OUT, name + '.png') }, options || {}));
-  console.log('saved', name + '.png');
+// ---------------------------------------------------------------------------------------------
+// Browser: find it, start it, talk to it
+// ---------------------------------------------------------------------------------------------
+
+function findBrowser() {
+  const local = process.env.LOCALAPPDATA || '';
+  const candidates = [
+    process.env.BROWSER_PATH,
+    // Windows
+    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+    'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+    local && path.join(local, 'Google/Chrome/Application/chrome.exe'),
+    // macOS
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+    // Linux
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/microsoft-edge'
+  ];
+  const found = candidates.find((file) => file && fs.existsSync(file));
+  if (!found) throw new Error('No Chromium-based browser found. Install Edge or Chrome, or set BROWSER_PATH.');
+  return found;
 }
 
-(async () => {
-  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' });
+// Chromium writes "<port>\n<path>" to DevToolsActivePort in its profile once the debugging socket is open.
+async function waitForDebugPort(profile) {
+  const file = path.join(profile, 'DevToolsActivePort');
+  for (let i = 0; i < 80; i++) {
+    if (fs.existsSync(file)) {
+      const port = Number(fs.readFileSync(file, 'utf8').split(/\r?\n/)[0]);
+      if (port > 0) return port;
+    }
+    await sleep(250);
+  }
+  throw new Error('The browser did not open its debugging port.');
+}
 
-  // ---- Desktop -----------------------------------------------------------
-  const desktop = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
-  const page = await desktop.newPage();
-  await page.goto(BASE_URL, { waitUntil: 'networkidle' });
-  await page.waitForSelector('.p-card');
-  await shot(page, 'dashboard');
+/** Starts the browser and returns a minimal page controller. Call close() when finished. */
+async function openBrowser() {
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'radar-shots-'));
+  const child = spawn(findBrowser(), [
+    '--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + profile,
+    '--no-first-run', '--no-default-browser-check', '--disable-extensions', 'about:blank'
+  ], { stdio: 'ignore' });
+  const exited = new Promise((resolve) => child.once('exit', resolve));
 
-  // Open the details sheet of a sample entry (it has the fullest data).
-  const sampleCard = page.locator('.p-card', { hasText: 'Sample' }).first();
-  await sampleCard.locator('.p-content').click();
-  await page.waitForSelector('#sheetBackdrop.open');
-  await shot(page, 'opportunity-details');
-  const factorCount = await page.locator('.factor-row').count();
-  console.log('six-factor rows rendered:', factorCount);
-  await page.locator('#sheetBox button.btn-outline', { hasText: /\S/ }).first().click(); // profit calculator
-  await page.waitForSelector('#pInputs input');
-  await shot(page, 'profit-lab');
-  await page.locator('#sheetBox .close-btn').click();
+  const port = await waitForDebugPort(profile);
+  const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
+  const target = targets.find((t) => t.type === 'page');
+  const socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
 
-  // Execution pack (ad / video / landing page copy).
-  await sampleCard.locator('button.btn-primary').click();
-  await page.waitForSelector('#execOut .section-block', { timeout: 30000 });
-  await shot(page, 'execution-pack');
-  await page.locator('#sheetBox .close-btn').click();
-
-  // Settings page.
-  await page.locator('#navSettings').click();
-  await shot(page, 'settings');
-  await desktop.close();
-
-  // ---- Mobile ------------------------------------------------------------
-  const mobile = await browser.newContext({
-    viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true
+  let lastId = 0;
+  const waiting = new Map();
+  const events = [];
+  socket.onmessage = (message) => {
+    const data = JSON.parse(message.data);
+    if (data.id && waiting.has(data.id)) { waiting.get(data.id)(data); waiting.delete(data.id); }
+    else if (data.method) events.push(data.method);
+  };
+  const send = (method, params) => new Promise((resolve) => {
+    const id = ++lastId;
+    waiting.set(id, resolve);
+    socket.send(JSON.stringify({ id: id, method: method, params: params || {} }));
   });
-  const m = await mobile.newPage();
-  await m.goto(BASE_URL, { waitUntil: 'networkidle' });
-  await m.waitForSelector('.p-card');
-  await shot(m, 'dashboard-mobile');
-  await mobile.close();
+  await send('Page.enable');
+  await send('Runtime.enable');
 
-  await browser.close();
-})().catch((err) => { console.error(err); process.exit(1); });
+  return {
+    async device(d) {
+      await send('Emulation.setDeviceMetricsOverride', { width: d.width, height: d.height, deviceScaleFactor: d.scale, mobile: d.mobile });
+      await send('Emulation.setTouchEmulationEnabled', { enabled: d.mobile });
+    },
+    async goto(url) {
+      events.length = 0;
+      await send('Page.navigate', { url: url });
+      for (let i = 0; i < 60 && !events.includes('Page.loadEventFired'); i++) await sleep(250);
+      await sleep(1500); // let the app fetch its data and draw
+    },
+    async run(code) {
+      const reply = await send('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true });
+      if (reply.result && reply.result.exceptionDetails) {
+        const d = reply.result.exceptionDetails;
+        throw new Error('Page code failed: ' + code + '\n' + ((d.exception && d.exception.description) || d.text));
+      }
+      return reply.result && reply.result.result ? reply.result.result.value : undefined;
+    },
+    async screenshot(file) {
+      const reply = await send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(file, Buffer.from(reply.result.data, 'base64'));
+    },
+    async close() {
+      try { await send('Browser.close'); } catch (e) { /* the browser may already be closing */ }
+      try { socket.close(); } catch (e) { /* already closed */ }
+      const timer = setTimeout(() => { try { child.kill(); } catch (e) { /* already gone */ } }, 3000);
+      await exited;
+      clearTimeout(timer);
+      try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch (e) { /* a temp folder; the OS cleans it up */ }
+    }
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Main
+// ---------------------------------------------------------------------------------------------
+
+async function main() {
+  if (typeof WebSocket === 'undefined') {
+    throw new Error('This Node.js has no built-in WebSocket. Use Node 22+, or run: node --experimental-websocket scripts/capture-screenshots.js');
+  }
+  const scenes = ONLY ? SCENES.filter((s) => ONLY.includes(s.name)) : SCENES;
+  if (!scenes.length) throw new Error('No scene matches --only. Known scenes: ' + SCENES.map((s) => s.name).join(', '));
+  const health = await fetch(BASE + '/api/health').catch(() => null);
+  if (!health || !health.ok) throw new Error('The app is not answering at ' + BASE + '. Start it first (npm start) or pass --base.');
+
+  fs.mkdirSync(OUT, { recursive: true });
+  const browser = await openBrowser();
+  try {
+    for (const scene of scenes) {
+      await browser.device(scene.device);
+      // localStorage belongs to the page's origin, so the app must be loaded once before the settings can be written.
+      await browser.goto(BASE + '/');
+      await browser.run("localStorage.clear(); localStorage.setItem('ph_lang', '" + scene.lang + "'); localStorage.setItem('ph_theme', '" + scene.theme + "');" +
+        " sessionStorage.setItem('ph_tr_dismissed', '1'); 1"); // the opt-in translation banner is hidden in pictures
+      await browser.goto(BASE + '/');
+      for (const step of scene.steps) {
+        await browser.run(step + '; 1');
+        await sleep(1200);
+      }
+      const file = path.join(OUT, scene.name + '.png');
+      await browser.screenshot(file);
+      console.log('saved', path.relative(process.cwd(), file), '(' + Math.round(fs.statSync(file).size / 1024) + ' KB)');
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch((error) => {
+  console.error('Screenshot capture failed:', error.message);
+  process.exit(1);
+});

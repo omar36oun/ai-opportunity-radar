@@ -1,4 +1,4 @@
-/* Radar UI, part 3 of 3: the Settings section for the radar.
+/* Radar UI, part 7 of 7: the Settings section for the radar.
  *
  * What can be changed here, all validated again on the server:
  *   - refresh on start: collect as soon as the program starts;
@@ -25,7 +25,7 @@
     var terms = c.license && R.safeUrl(c.license.termsUrl) ? " · " + R.link(c.license.termsUrl, t("settings.terms")) : "";
     var key = c.optionalKeyEnv ? " · " + esc(t("rs.optionalKey")) + " <span class=\"ltr\">" + esc(c.optionalKeyEnv) + "</span>: " + esc(t(c.keyConfigured ? "rs.keySet" : "rs.keyNotSet")) : "";
     return "<label class=\"src-toggle\"><input type=\"checkbox\" " + (off ? "" : "checked") + " onchange=\"RadarUI.toggleSource('" + esc(c.id) + "', this.checked)\" /> " +
-      "<b title=\"" + esc(c.sourceLabel) + "\">" + esc(root.RadarLabels.source(c.sourceLabel)) + "</b> " + (c.personalUseOnly ? "<span class=\"badge-personal\">" + esc(t("settings.personalOnly")) + "</span>" : "") +
+      "<b>" + esc(root.RadarLabels.source(c.sourceLabel)) + "</b> " + (c.personalUseOnly ? "<span class=\"badge-personal\">" + esc(t("settings.personalOnly")) + "</span>" : "") +
       "<div class=\"ev-meta\"><span class=\"ltr\">" + esc(c.id) + "</span> · " + esc(t("settings.family")) + ": <span class=\"ltr\">" + esc(c.family) + "</span> · " +
       esc(t("settings.commercial")) + ": " + esc(root.RadarLabels.commercial(c.license && c.license.commercialUse)) + key + terms + "</div></label>";
   }
@@ -58,16 +58,14 @@
     var grid = R.el("productsGrid");
     if (!grid) return;
     var card = document.createElement("div");
-    card.className = "p-card";
+    card.className = "p-card settings-card";
     card.id = "radarSettings";
-    card.style.cssText = "grid-column:1/-1;max-width:560px;padding:16px";
     card.textContent = t("details.loading");
     grid.insertBefore(card, grid.firstChild.nextSibling || null);
     if (root.RadarTranslate) {   // the opt-in switch for machine translation of source text
       var tcard = document.createElement("div");
-      tcard.className = "p-card";
+      tcard.className = "p-card settings-card";
       tcard.id = "translateSettings";
-      tcard.style.cssText = "grid-column:1/-1;max-width:560px;padding:16px";
       tcard.innerHTML = root.RadarTranslate.settingsHtml(esc);
       grid.insertBefore(tcard, card.nextSibling);
     }

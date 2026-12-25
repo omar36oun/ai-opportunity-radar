@@ -2,32 +2,39 @@
 
 Last updated: **2026-12-25**. Read first when resuming.
 
-## In progress - resume here
+## Status - read first
 
-Branch `feature/ui-redesign` (created from `main` at 4318505, not pushed yet). Owner request of 2026-12-25:
-(1) a calm, neutral dark theme and (2) full Arabic/English localization.
-
-Done, covered by tests (`node --test test/*.test.js` green, `npm run lint` clean):
-- Workspace redesign: three-column reading layout, "what's new" strip, honest SVG charts, local kind tiles, evidence matrix, decision column, light/dark toggle.
-- Central dictionary (`public/i18n*.js`): instant switch, persistence, brand name and tab title, legacy-engine sentences mapped in the UI only (`RadarLegacy`), collector names / status / licence values (`RadarLabels`).
-- Opt-in machine translation of third-party titles (`public/radar-translate.js`): off by default, original always viewable, display only.
-
-Remaining, in this order:
-1. Re-run the browser language audit (desktop and mobile, light and dark) until it reports zero leaks. The helper scripts live in the session scratchpad (`audit-lang2.js`, `cdp.js`); if they are gone, rebuild a small headless-Edge check that reads text, title/aria-label/placeholder attributes and `document.title` on every screen and popup in both languages.
-2. Check the translation endpoint once from a real browser (CORS and response shape). If it is blocked, add a server-side proxy with an allow-list and a consent setting.
-3. Screenshot the neutral dark palette on desktop and mobile and remove leftover navy or white patches from the old inline CSS in `public/index.html`.
-4. Docs: new `docs/DESIGN.md`; update HANDOVER, DATA_SOURCES (third-party translation endpoint, opt-in), README and this file.
-5. Publish: tests, lint, gitleaks, commit with the Co-Authored-By trailer, push the branch, wait for CI on Node 20 and 22, fast-forward `main` (no force).
+**Nothing is in progress.** The owner's last request (2026-12-25) is finished: a calm neutral dark theme, a complete Arabic and English interface, and the workspace redesign that came before it. Check `git log origin/main` to see whether this branch has been fast-forwarded into `main`.
 
 | Item | State |
 | --- | --- |
-| Phase 0 (integrity, families, Node 20 fix) | Done, pushed |
-| Phase 1 (evidence framework, product.v2) | Done, pushed |
-| Radar pipeline: 10 free collectors, budgets, runner | Done, verified live 2026-12-25 (all 10 ok in ~3 s) |
+| Phase 0 (integrity, families, Node 20 fix) | Done |
+| Phase 1 (evidence framework, product.v2) | Done |
+| Radar pipeline: 10 free collectors, budgets, runner | Done, verified live 2026-12-25 (all 10 ok in about 3 s) |
 | Entity resolution, DB schema v2 (reversible, backup before upgrade) | Done |
-| Scorers tech.v1, business.v1, trend.v1 (+ `no_signal` status) | Done, P1–P7 tests |
-| API (refresh scope/force, opportunities, state, settings, export), UI tabs, Arabic/English | Done |
+| Scorers tech.v1, business.v1, trend.v1 (+ `no_signal` status) | Done, P1 to P7 tests |
+| API (refresh scope/force, opportunities, state, settings, export), UI tabs | Done |
+| Workspace redesign (3 columns, what's-new strip, honest charts, kind icons, decisions) | Done, see [../DESIGN.md](../DESIGN.md) |
+| Neutral dark theme and light theme | Done, contrast and neutrality tested |
+| Complete Arabic and English interface, central dictionaries, instant switch | Done, tested; browser audit with zero leaks |
+| Opt-in machine translation of source text | Done, tested; endpoint checked once from a real browser |
 | One-click `Start-Radar.bat`, refresh on start | Done |
+| Documentation and screenshots | Done (README, DESIGN, ARCHITECTURE, FEATURES, DEVELOPMENT, HANDOVER, DATA_SOURCES, CHANGELOG) |
+
+### How the last request was verified (2026-12-25)
+
+- `npm test`: 349 of 349 pass (Node 22.23.4). `npm run lint`: 86 files, 0 syntax errors. gitleaks: no leaks in the history or in the working tree. **Node 20 was not run locally** (only Node 22 is installed); the CI matrix is the Node 20 check.
+- Browser audit (headless Edge) of every screen and popup in both languages: AI & Tech, Business, Trends, Products (local and global), Saved, Settings, the refresh panel, the filters, profit and sales-pack sheets. Text, hover texts, accessible names, placeholders, the tab title and the document direction were read. Four combinations (desktop 1440×900 and phone 390×844, each light and dark): **zero leaks**, no page errors. What the audit skips on purpose is content from the sources, repository names and identifiers.
+- Translation endpoint: one real request from a real browser page with a neutral public sentence: HTTP 200, CORS allowed, the response shape the parser expects. The consent, cache and failure logic was exercised in a browser against a stand-in endpoint, so no further third-party traffic was needed.
+- Pictures were reviewed by eye. Dark theme: neutral surfaces, off-white text, no navy or glow. Every colour pair is also asserted by a test.
+
+### Things a new session should know
+
+- The audit scripts were throw-away helpers and are not in the repository; the lasting guards are the tests (`ui.test.js`, `i18n-products.test.js`, `reasons.test.js`, `translate.test.js`). To audit again, rebuild a small headless-browser check that reads text, `title`/`aria-label`/`placeholder` attributes and `document.title` on each screen, or use `scripts/capture-screenshots.js` and look.
+- Screenshots use live data plus **synthetic** history. Reproduce them with `scripts/seed-demo-history.js` and `scripts/capture-screenshots.js` ([DEVELOPMENT.md](../DEVELOPMENT.md#regenerating-screenshots)). Never describe them as real trends.
+- `openDetailsSheet` in `public/app.js` (the old product details popup) is no longer reachable from the UI. It was left in place on purpose; remove it with its styles in a cleanup.
+- Text from sources (titles, quotes, repository names) is shown as received. Server sentences with no entry in `public/i18n-reasons.js` appear in English even in the Arabic interface, which is deliberate.
+- Other Claude sessions may have worked in this repository earlier (for example the `polish/ci-and-docs` branch). Do not assume any branch is disposable; never force-push.
 
 Owner authorisation of 2026-12-25 covers building, pushing and merging this work (no force push).
 

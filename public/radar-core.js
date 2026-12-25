@@ -269,9 +269,14 @@
     if (!rep || !rep.length) { box.style.display = "none"; return; }
     var failed = rep.filter(function (r) { return r.status !== "ok" && r.status !== "cached"; }).length;
     var rows = rep.map(function (r) {
-      return "<div class=\"rp-row\"><span>" + (STATUS_ICON[r.status] || "•") + " <b class=\"ltr\">" + esc(r.collectorId) + "</b></span>" +
+      // The source's display name first (the report carries the registry label), its technical id beside it.
+      var who = r.adapter && root.RadarLabels
+        ? "<b>" + esc(root.RadarLabels.source(r.adapter)) + "</b> <small class=\"ltr rx-muted\">" + esc(r.collectorId) + "</small>"
+        : "<b class=\"ltr\">" + esc(r.collectorId) + "</b>";
+      var notes = [r.error].concat(r.warnings || []).filter(Boolean).map(function (m) { return root.RadarReasons ? root.RadarReasons.diagnostic(m) : m; });
+      return "<div class=\"rp-row\"><span>" + (STATUS_ICON[r.status] || "•") + " " + who + "</span>" +
         "<span class=\"rp-state\">" + esc(t("rp.status." + r.status)) + (r.count ? " · " + esc(r.count) : "") + (r.latencyMs ? " · <span class=\"ltr\">" + esc(r.latencyMs) + " ms</span>" : "") + "</span>" +
-        ((r.error || (r.warnings && r.warnings.length)) ? "<div class=\"rp-detail ltr\" dir=\"ltr\">" + esc([r.error].concat(r.warnings || []).filter(Boolean).join(" · ")) + "</div>" : "") + "</div>";
+        (notes.length ? "<div class=\"rp-detail\" dir=\"auto\">" + esc(notes.join(" · ")) + "</div>" : "") + "</div>";
     }).join("");
     box.style.display = "";
     box.innerHTML = "<details" + (failed ? " open" : "") + "><summary>" + esc(t("rp.title", { ok: rep.length - failed, total: rep.length })) + "</summary>" + rows + "</details>";

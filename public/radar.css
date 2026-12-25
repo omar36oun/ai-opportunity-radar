@@ -58,6 +58,8 @@
 .refresh-panel summary { cursor: pointer; font-weight: 600; }
 .rp-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding: 6px 0; border-top: 1px solid var(--border); }
 .rp-state { color: var(--muted); }
+/* The cards on the Settings screen: one readable column, centred when the screen is wide. */
+.settings-card { grid-column: 1 / -1; inline-size: 100%; max-inline-size: 640px; margin-inline: auto; padding: 16px; }
 .rp-detail { flex-basis: 100%; color: var(--ev-warn); font-size: 12px; overflow-wrap: anywhere; }
 
 /* ---- status chips (evidence level, always with words) ---------------------------------------------- */

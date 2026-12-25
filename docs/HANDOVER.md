@@ -5,6 +5,7 @@ Start here if you are a new developer (or a new AI session). Read `docs/strategy
 ## Run it
 - Windows: double-click `Start-Radar.bat` (installs, starts, collects, opens the page). Otherwise `npm ci && npm start`, open http://127.0.0.1:5050, press **Update all**.
 - Tests: `npm test` (plain `node --test`; Node 20 and 22). Syntax check: `npm run lint`.
+- Screenshots: `node scripts/capture-screenshots.js` (see docs/DEVELOPMENT.md). Interface rules, colours and localisation: docs/DESIGN.md.
 
 ## Data flow
 ```
@@ -20,7 +21,11 @@ Products keep their own path (src/adapters, product.v2). Assessments are derived
 | --- | --- |
 | Add a source | registry entry in `src/collectors/radar-sources.js` + module in `src/radar/collectors/` + add it to `IMPLEMENTATIONS` in `runner.js` + fixture test in `test/radar-collectors.test.js` |
 | Change a weight/threshold | the scorer in `src/scoring/scorers/`, **and bump its version** |
-| Add a UI string | both lists in `public/i18n-radar.js` (a test enforces equal keys) |
+| Add a UI string | both languages of the right dictionary (`public/i18n.js` shared, `i18n-radar.js` radar screens, `i18n-products.js` product screens and sheets), then `t("key")`. Tests enforce equal keys and no Arabic outside the dictionaries |
+| Name a new source in the UI | `SOURCE_KEYS` in `public/i18n-radar.js` plus a `src.*` name in both languages |
+| Show a new server-written sentence in Arabic | `PAIRS` or `CLAIM_PAIRS` in `public/i18n-reasons.js`; drift tests fail until the English sentence matches the server |
+| Change a colour | the token in `public/theme.css` (light and dark); a test fails on hard-coded colours and on low contrast |
+| Add a screen or card | follow docs/DESIGN.md: unknown stays unknown, colour carries evidence only, no invented imagery |
 | Change the database shape | new step in `src/db/migrations.js` with `up`, `down`, and `losesData` if needed |
 
 ## Non-negotiable rules

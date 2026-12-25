@@ -51,6 +51,11 @@ function whyText(list) {
   return window.RadarReasons ? window.RadarReasons.explainAll(list) : [].concat(list || []).filter(Boolean).join(" ");
 }
 
+/** An evidence record's claim: the scorers write it in English; an Arabic screen shows the Arabic wording (i18n-reasons.js). */
+function claimText(text) {
+  return window.RadarReasons ? window.RadarReasons.claim(text) : String(text == null ? "" : text);
+}
+
 /** The legacy engine writes fixed sentences in Arabic (and one in English); show them in the interface language (i18n-products.js). */
 function legacyText(text) {
   return window.RadarLegacy ? window.RadarLegacy.explain(text) : String(text == null ? "" : text);
@@ -123,7 +128,7 @@ function evidenceItem(e) {
   var day = function(v) { return v ? esc(String(v).slice(0, 10)) : esc(t("ev.unknownDate")); };
   return "<div class=\"ev-item" + (isAssumption ? " assumption" : "") + "\">" +
     "<span class=\"ev-class" + (isAssumption ? " assumption" : "") + "\">" + esc(t("ev.class." + e.class)) + "</span>" +
-    "<span dir=\"auto\">" + esc(e.claim) + "</span>" +
+    "<span dir=\"auto\">" + esc(claimText(e.claim)) + "</span>" +
     "<div class=\"ev-meta\">" + esc(t("ev.family")) + ": <span class=\"ltr\">" + esc(e.provenance && e.provenance.family) + "</span> · " +
       esc(t("ev.observedAt")) + ": <span class=\"ltr\">" + day(e.observedAt) + "</span> · " +
       esc(t("ev.retrievedAt")) + ": <span class=\"ltr\">" + day(e.retrievedAt) + "</span>" + link + "</div>" +
@@ -177,7 +182,7 @@ function loadSettingsExtras() {
     var rows = (d.collectors || []).map(function(c) {
       var terms = c.license && c.license.termsUrl && /^https?:\/\//i.test(c.license.termsUrl)
         ? " · <a href=\"" + esc(c.license.termsUrl) + "\" target=\"_blank\" rel=\"noopener noreferrer\">" + esc(t("settings.terms")) + "</a>" : "";
-      return "<div class=\"src-row\"><b title=\"" + esc(c.sourceLabel) + "\">" + esc(RadarLabels.source(c.sourceLabel)) + "</b> " +
+      return "<div class=\"src-row\"><b>" + esc(RadarLabels.source(c.sourceLabel)) + "</b> " +
         (c.personalUseOnly ? "<span class=\"badge-personal\">" + esc(t("settings.personalOnly")) + "</span> " : "") +
         "<div class=\"ev-meta\">" + esc(t("settings.status")) + ": " + esc(RadarLabels.status(c.status)) + " · " + esc(t("settings.family")) + ": <span class=\"ltr\">" + esc(c.family) + "</span> · " +
         esc(t("settings.commercial")) + ": " + esc(RadarLabels.commercial(c.license && c.license.commercialUse)) + " · " + esc(t("settings.regions")) + ": " + esc((c.regions || []).map(function(r) { return RadarLabels.region(r); }).join(", ")) + terms + "</div></div>";
@@ -319,7 +324,7 @@ function renderSettings() {
   };
   var row = "display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px";
   grid.innerHTML =
-    "<div class=\"p-card\" style=\"grid-column:1/-1;max-width:560px;padding:16px\">" +
+    "<div class=\"p-card settings-card\">" +
       "<h3 style=\"margin:0 0 12px 0\">⚙️ " + esc(t("lg.set.title")) + "</h3>" +
       "<div style=\"font-weight:600;margin-bottom:6px\">" + esc(t("lg.set.local")) + "</div>" +
       "<div style=\"" + row + "\">" +
@@ -335,8 +340,8 @@ function renderSettings() {
       "</div>" +
       "<button class=\"btn-primary\" onclick=\"saveSettings()\">" + esc(t("lg.set.save")) + "</button>" +
     "</div>" +
-    "<div class=\"p-card\" id=\"collectorsBlock\" style=\"grid-column:1/-1;max-width:560px;padding:16px\"></div>" +
-    "<div class=\"p-card\" id=\"methodsBlock\" style=\"grid-column:1/-1;max-width:560px;padding:16px\"></div>";
+    "<div class=\"p-card settings-card\" id=\"collectorsBlock\"></div>" +
+    "<div class=\"p-card settings-card\" id=\"methodsBlock\"></div>";
   loadSettingsExtras();
 }
 
@@ -506,7 +511,7 @@ function productSections(p) {
   var netDisp = isLoc ? ("₪" + p.netProfitNum) : ("$" + p.netProfitNum);
 
   var sourcesList = (p.sources || []).map(function(s) {
-    return "<li dir=\"auto\"><b title=\"" + esc(s.source) + "\">" + esc(RadarLabels.source(s.source)) + ":</b> <span dir=\"auto\" data-source-text>" + esc(s.title) + "</span> <span class=\"ltr\" style=\"color:var(--muted)\">(" + esc((s.observedAt || s.timestamp || "").slice(0, 10)) + (s.family ? ", " + esc(s.family) : "") + ")</span></li>";
+    return "<li dir=\"auto\"><b>" + esc(RadarLabels.source(s.source)) + ":</b> <span dir=\"auto\" data-source-text>" + esc(s.title) + "</span> <span class=\"ltr\" style=\"color:var(--muted)\">(" + esc((s.observedAt || s.timestamp || "").slice(0, 10)) + (s.family ? ", " + esc(s.family) : "") + ")</span></li>";
   }).join("");
 
   var factorMap = (p.sixRules && p.sixRules.factors) || {};
@@ -556,7 +561,7 @@ function openDetailsSheet(id) {
 
   var imgBlock = hasImg
     ? "<div class=\"p-image-wrap\" style=\"border:1px solid var(--border);border-radius:8px;margin-bottom:10px\"><img src=\"" + esc(p.imageUrl) + "\" onerror=\"handleImgError(this)\" /><span class=\"img-conf-tag\">" + esc(imgConfLabel) + "</span></div>"
-    : "<div class=\"p-image-wrap\" style=\"height:120px;border:1px solid var(--border);border-radius:8px;margin-bottom:10px\"><div class=\"no-image-placeholder\"><span class=\"box-icon\">📦</span><span class=\"no-img-text\">" + esc(t("lg.img.none")) + " (" + esc(imgConfLabel) + ")</span></div></div>";
+    : "<div class=\"p-image-wrap\" style=\"height:120px;border:1px solid var(--border);border-radius:8px;margin-bottom:10px\"><div class=\"no-image-placeholder\"><span class=\"box-icon\">📦</span><span class=\"no-img-text\">" + esc(t("lg.img.none")) + "</span></div></div>";
 
   var body = productSections(p);
   setTimeout(function() { loadEvidencePane(p.id); }, 0);
@@ -564,14 +569,16 @@ function openDetailsSheet(id) {
   box.innerHTML =
     "<div class=\"sheet-top\"><b>" + esc(t("lg.d.title")) + "</b>" + closeBtn() + "</div>" +
     imgBlock +
-    "<h3 style=\"margin:0 0 4px 0;font-size:16px\">" + esc(p.titleAr || p.title) + "</h3>" + sampleBadge(p) +
-    "<div class=\"ltr\" style=\"font-size:12px;color:var(--muted);margin-bottom:10px\">" + esc(p.title) + "</div>" +
+    "<h3 dir=\"auto\" data-tr=\"block\" style=\"margin:0 0 " + (p.titleAr ? "4px" : "10px") + " 0;font-size:16px\">" + esc(p.titleAr || p.title) + "</h3>" + sampleBadge(p) +
+    // The English original is shown under a curated Arabic name; without one the heading already is the original.
+    (p.titleAr ? "<div class=\"ltr\" style=\"font-size:12px;color:var(--muted);margin-bottom:10px\">" + esc(p.title) + "</div>" : "") +
     body +
     "<div style=\"display:grid;grid-template-columns:1fr 1fr;gap:8px\">" +
       "<button class=\"btn-outline\" onclick=\"openProfitSheet('" + esc(p.id) + "')\">🧮 " + esc(t("decide.profit")) + "</button>" +
       "<button class=\"btn-primary\" onclick=\"openExecSheet('" + esc(p.id) + "')\">🚀 " + esc(t("decide.exec")) + "</button>" +
     "</div>";
 
+  if (window.RadarTranslate) RadarTranslate.apply(box);
   document.getElementById("sheetBackdrop").classList.add("open");
 }
 
@@ -596,7 +603,7 @@ function openProfitSheet(id) {
   var box = document.getElementById("sheetBox");
   box.innerHTML =
     "<div class=\"sheet-top\"><b>🧮 " + esc(t("lg.ps.title", { cur: cur })) + "</b>" + closeBtn() + "</div>" +
-    "<div style=\"font-weight:700;margin-bottom:10px\">" + esc(p.titleAr || p.title) + "</div>" +
+    "<div dir=\"auto\" data-tr=\"row\" style=\"font-weight:700;margin-bottom:10px\">" + esc(p.titleAr || p.title) + "</div>" +
     "<div id=\"pOutTop\"></div>" +
     "<div style=\"display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0\" id=\"pInputs\"></div>" +
     "<div id=\"pOutBottom\"></div>" +
@@ -624,6 +631,7 @@ function openProfitSheet(id) {
   });
 
   drawProfit(cur);
+  if (window.RadarTranslate) RadarTranslate.apply(box);
   document.getElementById("sheetBackdrop").classList.add("open");
 }
 

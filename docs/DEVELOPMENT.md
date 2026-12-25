@@ -4,7 +4,7 @@
 
 - Node.js 20 or newer
 - npm
-- Optional: [Ollama](https://ollama.com) for AI-generated sales copy; Chrome/Edge + `playwright-core` to regenerate screenshots
+- Optional: [Ollama](https://ollama.com) for AI-generated sales copy; Chrome or Edge, and Node 22+, to regenerate the screenshots
 
 ## Setup
 
@@ -39,10 +39,18 @@ npm start          # http://127.0.0.1:5050
 | `test/relevance.test.js` | relevance gate: irrelevant headlines, listicles, off-category text, whole-word matching, held-out set |
 | `test/scoring-framework.test.js` | properties P1 to P7 and regressions: duplicates, stale and missing evidence, unsupported claims, statuses, versioning |
 | `test/scoring-api.test.js` | `/api/v2/opportunities`, `/api/v2/scorers`, assessments never persisted |
-| `test/ui.test.js` | page stays Arabic/RTL, ar/en key parity, escaping of feed text in the evidence views (runs `public/*.js` in a VM, no browser) |
+| `test/radar-collectors.test.js` | the ten radar collectors and the runner against synthetic fixtures through an injected fetch: signal shape, budgets, isolation, policy, optional keys sent only to their own host |
+| `test/radar-entities.test.js` | radar entity resolution, your decisions, schema v2 |
+| `test/radar-scoring.test.js` | `tech.v1`, `business.v1`, `trend.v1`: properties P1 to P7 and regressions (irrelevant items, duplicate families, stale evidence, missing values) |
+| `test/radar-api.test.js` | the radar HTTP API: refresh orchestration, listing, your decisions, settings, export, security of each |
+| `test/radar-changes.test.js` | honesty flags, the what's-new baseline and per-item diff, chart series, overview counters |
+| `test/ui.test.js` | the workspace (runs `public/*.js` in a VM, no browser): Arabic/RTL default, key parity, escaping of source text, rows, reading pane, decisions, honest charts, sorting and filters, theme tokens (contrast, neutral dark surfaces), refresh panel |
+| `test/i18n-products.test.js` | the central dictionaries: key and placeholder parity, wrong-language entries, brand name and tab title, instant switch and persistence, no Arabic outside the dictionaries, source/status/licence/region names, the legacy engine's sentences, evidence claims |
+| `test/reasons.test.js` | `RadarReasons`: every mapped server sentence, numbers and names carried through, drift against the server files |
+| `test/translate.test.js` | the opt-in machine translation: off by default, consent, no cookies or referrer, caching, limits, failure handling, hostile output shown as text |
 | `test/hygiene.test.js` | test directory layout (only `*.test.js` and non-JS fixtures) and a Node 20-compatible test command |
 
-Tests never use the network: adapters are stubbed through `createApp({ runAdapters, dbFile })`. `npm test` may create an empty `data/` directory (git-ignored) because configuration creates it on load.
+Tests never use the network or a browser: adapters are stubbed through `createApp({ runAdapters, dbFile })`. `npm test` may create an empty `data/` directory (git-ignored) because configuration creates it on load.
 
 ## Continuous integration
 
@@ -55,27 +63,36 @@ Run `npm audit --omit=dev` occasionally; it is not part of CI, so that a new adv
 - CommonJS, no build step, no transpilation. Keep dependencies minimal – Express is the only runtime dependency.
 - Any text from outside the process is untrusted: sanitise on ingest (`util/text.js`) and escape on output (`esc()` in `public/app.js`).
 - Any URL derived from untrusted data must be fetched with `util/safe-fetch.js`, never with bare `fetch`.
-- Keep user-facing documentation in English. UI strings are currently Arabic.
+- Keep user-facing documentation in English. Interface text lives only in the dictionaries (`public/i18n*.js`), in Arabic and English; see [DESIGN.md](DESIGN.md).
 
 ## Regenerating screenshots
 
-```bash
-npm install --no-save playwright-core
-npm start                                   # terminal 1
-node scripts/capture-screenshots.js         # terminal 2
-```
-
-Set `BROWSER_CHANNEL=msedge` to use Edge, and `BASE_URL` for a different address. The script drives the real UI and writes to `screenshots/`. Run a refresh first if you want live cards next to the sample entries.
-
-The evidence views have their own script. It builds a throwaway database of **synthetic** entities (clearly not real products or real feed items), starts the app on a free port, and needs no running server and no network:
+`scripts/capture-screenshots.js` photographs a **running** app: it starts a local Chrome or Edge in headless mode (no packages to install) and saves PNG files into `screenshots/`. It needs Node 22+ (built-in WebSocket); on Node 20.10+ run it as `node --experimental-websocket scripts/capture-screenshots.js`. It never presses "Update all", so it makes no network request of its own.
 
 ```bash
-PLAYWRIGHT_CORE=/path/to/node_modules/playwright-core node scripts/capture-evidence-screenshots.js
+npm start                                   # terminal 1: the data you want to show
+node scripts/capture-screenshots.js         # terminal 2: all scenes
+node scripts/capture-screenshots.js --only ai-tech-ar-dark,trends-ar-dark --base http://127.0.0.1:5091 --out /tmp/shots
 ```
 
-It writes `evidence-dashboard`, `evidence-details`, `settings-sources`, `evidence-dashboard-en` and `evidence-dashboard-mobile` into `screenshots/`.
+Options: `--base` (address of the app, default `http://127.0.0.1:5050`), `--out` (folder, default `screenshots/`), `--only` (comma-separated scene names; the list is `SCENES` in the script). `BROWSER_PATH` names the browser executable if it is not found automatically.
 
-## Running against real sources
+**The committed pictures use live data plus synthetic history**, because a fresh database has no history to draw and no baseline to compare with. To reproduce them without touching your own data:
+
+```bash
+RADAR_DATA_DIR=/tmp/radar-real PORT=5090 npm start    # press "Update all" once, then stop it
+node scripts/seed-demo-history.js /tmp/radar-real /tmp/radar-demo
+RADAR_DATA_DIR=/tmp/radar-demo PORT=5091 npm start
+node scripts/capture-screenshots.js --base http://127.0.0.1:5091
+```
+
+On Windows PowerShell set the variables first, for example `$env:RADAR_DATA_DIR = "C:\temp\radar-real"; $env:PORT = "5090"; npm start`.
+
+On Windows PowerShell set the variables first, for example `$env:RADAR_DATA_DIR = "C:\temp\radar-real"; $env:PORT = "5090"; npm start`.
+
+`seed-demo-history.js` copies the database, adds invented earlier readings and a "yesterday" baseline to the copy, and refuses to overwrite an existing database or to write into the source folder. Never use that copy for real research, and describe any picture taken from it as "live data with synthetic history" (the README does). If you add a scene, drive the page with its own global functions (`RadarUI.setCategory`, `setNav`, `openProfitSheet`, ...) so the script stays in step with the UI, and look at every picture before committing it.
+
+
 
 `POST /api/refresh` (the UI button) contacts the public sources listed in [DATA_SOURCES.md](DATA_SOURCES.md). `GET /api/sources` shows the outcome of recent runs.
 

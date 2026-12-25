@@ -181,7 +181,7 @@
     if (corpus === null) cross = "<div class=\"rx-muted\">" + esc(t("details.loading")) + "</div>";
     else if (!corpus.length) cross = "<span class=\"rx-badge rx-badge--plain\">" + esc(t("trend.single")) + "</span>";
     else cross = corpus.map(function (e) {
-      return "<span class=\"rx-capsule\" title=\"" + esc(e.claim) + "\">" + familyBadge(e.provenance && e.provenance.family) + "<span class=\"ltr\">" + esc(e.provenance && e.provenance.family) + "</span>" +
+      return "<span class=\"rx-capsule\" title=\"" + esc(root.RadarReasons ? root.RadarReasons.claim(e.claim) : e.claim) + "\">" + familyBadge(e.provenance && e.provenance.family) + "<span class=\"ltr\">" + esc(e.provenance && e.provenance.family) + "</span>" +
         "<b class=\"ltr\">" + esc(e.value) + "</b><span class=\"rx-muted ltr\">" + esc(R.day(e.observedAt)) + "</span></span>";
     }).join("");
     return "<section class=\"rx-block\"><h3>" + esc(t("trend.weekly")) + "</h3>" +
@@ -284,7 +284,7 @@
     return "<div class=\"rx-pane-inner\" data-status=\"" + esc(a.status || "") + "\">" +
       "<button class=\"rx-back\" data-act=\"back\">" + R.icon("back", 18) + "<span>" + esc(t("pane.back")) + "</span></button>" +
       headerHtml(item) +
-      (item.summary && item.src === "radar" ? "<p class=\"rx-ph-sum\" dir=\"auto\" data-tr=\"block\">" + esc(item.summary) + "</p>" : "") +
+      (item.summary && item.src === "radar" ? "<p class=\"rx-ph-sum\" dir=\"auto\" data-tr=\"block\">" + esc(root.RadarReasons ? root.RadarReasons.explain(item.summary) : item.summary) + "</p>" : "") +
       matrixHtml({ a: a, flags: item.flags }) + flagBannerHtml(full) +
       middle + diffHtml(item) + unknownsHtml(a, detail) + dimsHtml(a) +
       (item.src === "radar" ? evidenceHtml(a, detail) : "") + (item.src === "radar" ? sourcesHtml(item) : "") +

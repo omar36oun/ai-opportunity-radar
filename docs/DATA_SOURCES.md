@@ -79,3 +79,22 @@ Not used, on purpose: Product Hunt GraphQL (needs a token), Reddit (403 without 
 environment variables only, attached to their own host, never logged, stored or returned.
 Per-source terms links are shown in Settings. **Before any commercial use, review each source's
 terms and change its `commercialUse` only with a documented decision.**
+
+---
+
+# Third-party service used by the browser: machine translation (opt-in)
+
+The only request the *browser* makes to a third party is the optional translation of source titles and descriptions
+([public/radar-translate.js](../public/radar-translate.js), design in [DESIGN.md](DESIGN.md#5-machine-translation-of-content-opt-in)).
+
+| Item | Value |
+| --- | --- |
+| Service | Google Translate's free web endpoint, `https://translate.googleapis.com/translate_a/single?client=gtx` |
+| Status | **Unofficial**: no key, no account, no published terms for this use. It can slow down, change or stop at any time |
+| Off by default | Enabled only by the user (Settings, or the once-per-session banner). Stored in `localStorage` (`ph_autotranslate`) |
+| What is sent | The text of one public source item (title, summary or quote), the target language, and nothing else: `credentials: "omit"`, `referrerPolicy: "no-referrer"`. Never the user's notes, marks or settings |
+| Limits | 3 requests at a time, at most 500 per page load, text over 600 characters skipped, a pause of ten minutes after three failures in a row, answers cached (400 entries) |
+| Checked | 2026-12-25, once, from a real browser page: HTTP 200, CORS allowed, response shape as parsed. The request used a neutral public sentence |
+| Licence and commercial use | **Not reviewed.** Treat as personal use, like every radar source. A commercial deployment needs its own review or a different service |
+
+The translation is display only: the stored data, the exports and the evidence keep the original text.

@@ -353,3 +353,63 @@ test('the topic example is a real Arabic Wikipedia title in Arabic and an Englis
   assert.ok(!/[A-Za-z]{3,}/.test(D.ar['rs.topics.placeholder']), 'no English word in the Arabic placeholder: ' + D.ar['rs.topics.placeholder']);
   assert.ok(/Heat pump/.test(D.en['rs.topics.placeholder']));
 });
+
+// ---------------------------------------------------------------- 6. evidence claims in the interface language --
+
+const { LABELS } = require('../src/scoring/derive-radar');
+
+test('claims: the exact Arabic of each claim shape, with sources and metrics named in Arabic and titles, keywords and dates untouched', () => {
+  const page = loadPage({}, fakeDom().doc);
+  page.I18N.setLang('ar');
+  const c = (s) => page.RadarReasons.claim(s);
+  assert.equal(c('GitHub stars: 42869 (99.2th percentile of 61 candidates)'), 'نجوم GitHub: 42869 (المئين 99.2؛ عدد المرشحين: 61)');
+  assert.equal(c('GitHub new repositories: last push 2026-12-24, licence MIT'), 'مستودعات GitHub الجديدة: آخر رفع للشيفرة 2026-12-24، الترخيص: MIT');
+  assert.equal(c('GitHub new repositories: last push 2026-12-24 (repository is archived), licence MIT'), 'مستودعات GitHub الجديدة: آخر رفع للشيفرة 2026-12-24 (المستودع مؤرشف)، الترخيص: MIT');
+  assert.equal(c('npm AI and agent packages: latest release 2026-12-01'), 'حِزم npm للذكاء الاصطناعي والوكلاء: آخر إصدار 2026-12-01');
+  assert.equal(c('Hacker News Show HN: 197 points, 7 comments'), 'مشاريع Show HN في Hacker News: النقاط 197، التعليقات 7');
+  assert.equal(c('Stack Exchange unanswered needs: last activity on 2026-10-06'), 'أسئلة Stack Exchange بلا إجابة: آخر نشاط بتاريخ 2026-10-06');
+  assert.equal(c('Stack Exchange (softwarerecs): question has no answers'), 'Stack Exchange (softwarerecs): سؤال بلا إجابات');
+  assert.equal(c('Wikipedia (en) "Heat pump": 4400 views last week vs 2100 per week before (+110%)'), 'ويكيبيديا (en) «Heat pump»: 4400 مشاهدة الأسبوع الماضي مقابل 2100 أسبوعياً قبل ذلك (+110%)');
+  assert.equal(c('Wikipedia (en) "Tiny": 4 views last week vs 9 per week before (-55%)'), 'ويكيبيديا (en) «Tiny»: 4 مشاهدة الأسبوع الماضي مقابل 9 أسبوعياً قبل ذلك (-55%)');
+  assert.equal(c('Weekly views 3324 → 3167 → 2786 → 3155 (1 of 3 weeks higher than the week before)'), 'المشاهدات الأسبوعية 3324 ← 3167 ← 2786 ← 3155 (أعلى من الأسبوع الذي قبله في 1 من 3 أسابيع)');
+  assert.equal(c('Relevance rule result: artifact'), 'نتيجة قاعدة الصلة: منتج أو مشروع محدد');
+  assert.equal(c('Relevance to the product category: relevant (dehumidifier, heater)'), 'الصلة بفئة المنتجات: ذو صلة (dehumidifier, heater)');
+  assert.equal(c('Cost and selling price are placeholders (Unverified).'), 'التكلفة وسعر البيع قيم مبدئية (غير مؤكد).');
+  assert.equal(c('Text mentions something that shows clearly on video: led, lamp'), 'يذكر النص شيء يظهر بوضوح في الفيديو: led, lamp');
+  assert.equal(c('GitHub new repositories lists "owner/repo"'), 'ورد في مستودعات GitHub الجديدة: «owner/repo»');
+});
+
+test('claims: a source label that contains a colon is found before the headline starts', () => {
+  const page = loadPage({}, fakeDom().doc);
+  page.I18N.setLang('ar');
+  assert.equal(page.RadarReasons.claim("Mentioned in Google News: Amazon trend headlines: Dehumidifier that dries clothes 'overnight'"),
+    "ذُكر في أخبار Google: عناوين اتجاهات Amazon: «Dehumidifier that dries clothes 'overnight'»");
+  assert.equal(page.RadarReasons.claim('Mentioned in Hacker News Hardware Signal: A heater: with a colon'), 'ذُكر في إشارة الأجهزة من Hacker News: «A heater: with a colon»');
+  // an unknown source: split at the first colon, name kept as received
+  assert.equal(page.RadarReasons.claim('Mentioned in Some New Feed: A headline'), 'ذُكر في Some New Feed: «A headline»');
+});
+
+test('claims: several claims joined by "; " are translated one by one, an unknown one stays as received, and English screens are untouched', () => {
+  const page = loadPage({}, fakeDom().doc);
+  const joined = 'Stack Exchange views: 37 (13.8th percentile of 40 candidates); Something we do not know; Stack Exchange votes: 1 (30th percentile of 40 candidates).';
+  page.I18N.setLang('ar');
+  assert.equal(page.RadarReasons.claim(joined), 'مشاهدات Stack Exchange: 37 (المئين 13.8؛ عدد المرشحين: 40)؛ Something we do not know؛ أصوات Stack Exchange: 1 (المئين 30؛ عدد المرشحين: 40).');
+  assert.equal(page.RadarReasons.claim('A sentence nobody wrote a template for.'), 'A sentence nobody wrote a template for.');
+  assert.equal(page.RadarReasons.claim(null), null);
+  page.I18N.setLang('en');
+  assert.equal(page.RadarReasons.claim(joined), joined);
+});
+
+test('claims: the metric names the scorers write all have an Arabic name in the dictionary, and dimension notes that wrap a claim are translated inside', () => {
+  const page = loadPage({}, fakeDom().doc);
+  const D = page.I18N.dictionary;
+  const english = new Set(Object.keys(D.en).filter((k) => k.indexOf('metric.') === 0).map((k) => D.en[k]));
+  Object.values(LABELS).forEach((label) => assert.ok(english.has(label), 'no metric.* entry has the English label "' + label + '"'));
+  page.I18N.setLang('ar');
+  const out = page.RadarReasons.explain('Wikipedia (en) "Solar panel": 3155 views last week vs 3092 per week before (+2%). Mapping: 0% growth = 50, +50% = 100, -50% = 0.');
+  assert.ok(!/views last week/.test(out), out);
+  assert.match(out, /ويكيبيديا \(en\) «Solar panel»: 3155 مشاهدة/);
+  assert.match(out, /التحويل: نمو 0%/);
+  const dim = page.RadarReasons.explain('Newest dated activity is 80 day(s) old (Stack Exchange unanswered needs: last activity on 2026-10-06).');
+  assert.ok(dim.includes('أسئلة Stack Exchange بلا إجابة: آخر نشاط بتاريخ 2026-10-06'), dim);
+});

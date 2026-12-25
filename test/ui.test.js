@@ -719,12 +719,25 @@ test('theme: text is readable (4.5:1) and evidence marks are visible (3:1) on th
     text('primary on card', c('--primary'), card);
     text('primary on its soft tint', c('--primary'), c('--primary-soft'));
     text('button text on primary', c('--on-primary'), c('--primary'));
+    // The user's own "verified" mark is drawn on a stronger 16% tint (see radar.css), so check it there too.
+    text('verified mark on its 16% tint', c('--ev-verified'), mixOver(c('--ev-verified'), 16, card));
     // A chip is its evidence colour as text on an 11% tint of itself over the card.
     ['corroborated', 'early', 'insufficient', 'nosignal', 'irrelevant', 'warn', 'verified'].forEach((e) => {
       const ev = c('--ev-' + e);
       text('chip --ev-' + e, ev, mixOver(ev, 11, card));
       assert.ok(contrast(ev, card) >= 3, name + ': stripe --ev-' + e + ' on card is ' + contrast(ev, card).toFixed(2) + ':1');
     });
+  });
+});
+
+test('theme: the dark surfaces and borders are neutral greys, not navy', () => {
+  // The owner asked for black and dark grey instead of navy. HSL saturation measures that directly: a navy
+  // surface such as #111827 is about 39% saturated, while these greys stay below 6%.
+  ['--bg', '--card', '--surface-2', '--border', '--border-strong'].forEach((k) => {
+    const rgbValues = colour(darkTokens, darkTokens[k]);
+    const max = Math.max.apply(null, rgbValues), min = Math.min.apply(null, rgbValues);
+    const saturation = (max - min) / (max + min); // HSL saturation of a colour darker than mid-grey
+    assert.ok(saturation <= 0.08, k + ' (' + darkTokens[k] + ') is ' + Math.round(saturation * 100) + '% saturated');
   });
 });
 
@@ -761,4 +774,38 @@ test('css: every class the workspace builders emit is styled (nothing renders un
   const exempt = new Set(['ltr', 'on', 'off', 'rx-dbtn--watch', 'rx-dbtn--emerging']);
   const missing = [...seen].filter((c) => !exempt.has(c) && !new RegExp('\\.' + c.replace(/[-]/g, '\\-') + '(?![\\w-])').test(css));
   assert.deepStrictEqual(missing, [], 'classes with no CSS rule');
+});
+
+// ------------------------------------------------------------ refresh panel: per-source rows --
+
+test('refresh panel: sources are named in the interface language, technical ids stay LTR, and diagnostics follow the language', () => {
+  const box = load();
+  const panel = { style: {}, innerHTML: '' };
+  box.document.getElementById = (id) => (id === 'refreshPanel' ? panel : null);
+  box.onLangChange = () => {};   // the app's own redraw needs a real page; only the wording matters here
+  box.RadarUI.state.lastReport = [
+    { collectorId: 'github-new-repos', adapter: 'GitHub new repositories', status: 'ok', count: 12, latencyMs: 340, warnings: [] },
+    { collectorId: 'npm-ai-packages', adapter: 'npm AI and agent packages', status: 'isolated_failure', count: 0, error: 'HTTP 503 from registry.npmjs.org', warnings: ['spaces: timeout'] },
+    { collectorId: 'radar', status: 'isolated_failure', count: 0, error: 'Radar collection failed unexpectedly; see the server log.', warnings: [] },
+    { collectorId: 'future-source', adapter: 'A source added later', status: 'ok', count: 1, warnings: ['Some new warning'] }
+  ];
+  box.I18N.setLang('ar');
+  box.RadarUI.renderRefreshPanel();
+  let html = panel.innerHTML;
+  assert.match(html, /<b>مستودعات GitHub الجديدة<\/b> <small class="ltr rx-muted">github-new-repos<\/small>/);
+  assert.match(html, /ردّ registry\.npmjs\.org برمز HTTP 503/);
+  assert.match(html, /spaces: انتهت مهلة الاتصال/);
+  assert.match(html, /تعذّر جمع بيانات الرادار بشكل غير متوقع/);
+  assert.match(html, /<b class="ltr">radar<\/b>/, 'a row without a registry label shows its id');
+  assert.match(html, /<b>A source added later<\/b>/, 'an unknown label is shown as received');
+  assert.match(html, /Some new warning/, 'an unknown warning is shown as received');
+  assert.doesNotMatch(html, /class="rp-detail[^"]*" dir="ltr"/, 'Arabic diagnostics must not be forced to left-to-right');
+  assert.doesNotMatch(html, /Radar collection failed|HTTP 503 from/, 'no known English diagnostic remains on the Arabic screen');
+
+  box.I18N.setLang('en');
+  box.RadarUI.renderRefreshPanel();
+  html = panel.innerHTML;
+  assert.match(html, /<b>GitHub new repositories<\/b>/);
+  assert.match(html, /HTTP 503 from registry\.npmjs\.org · spaces: timeout/);
+  assert.match(html, /Radar collection failed unexpectedly; see the server log\./);
 });

@@ -1,4 +1,4 @@
-/* Radar UI: honest charts.
+/* Radar UI, part 3 of 7: honest charts.
  *
  * Two small SVG charts, drawn by hand with no library:
  *   RadarUI.chartLine(series, opts)   the detail chart: line, readings as dots, optional reference line, numbers

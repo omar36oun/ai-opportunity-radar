@@ -1,4 +1,4 @@
-/* Radar UI: local icons.
+/* Radar UI, part 2 of 7: local icons.
  *
  * Every icon is a small inline SVG drawn here, so the screen needs no image files, no icon font and no
  * request to anyone. They stand in for the product photos the radar cannot honestly have:

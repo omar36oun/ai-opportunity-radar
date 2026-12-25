@@ -25,7 +25,7 @@ const { resolveEntities } = require('../src/radar/entities');
 const { hydrateProductEntity } = require('../src/app');
 
 const ARABIC_LETTER = /[\u0600-\u06FF]/;
-const sample = (english) => english.replace(/#/g, '7').replace(/\*/g, 'sample text');
+const sample = (english) => english.replace(/#/g, '7').replace(/@/g, 'owner/repo').replace(/\*/g, 'sample text');
 
 // ------------------------------------------------------------------ 1. every entry --
 
@@ -37,7 +37,7 @@ test('every entry translates its own English sentence, fills its placeholders an
     assert.notEqual(out, input, 'not translated: ' + english);
     assert.match(out, ARABIC_LETTER, english);
     assert.doesNotMatch(out, /\{\d\}/, 'a placeholder was left unfilled: ' + english);
-    const wildcards = (english.match(/[#*]/g) || []).length;
+    const wildcards = (english.match(/[#@*]/g) || []).length;
     const used = (arabic.match(/\{(\d)\}/g) || []).map((m) => Number(m.slice(1, 2)));
     assert.ok(used.every((n) => n >= 1 && n <= wildcards), 'the Arabic side refers to a placeholder that does not exist: ' + english);
   });
@@ -174,10 +174,95 @@ test('every explanation the scorers write for realistic items of all categories 
     (a.statusReasons || []).forEach((s) => check('statusReasons', s));
     (a.missing || []).forEach((m) => check('missing.reason', m.reason));
     Object.keys(a.dimensions || {}).forEach((k) => check('dimension.missingReason', a.dimensions[k].missingReason));
+    Object.keys(a.dimensions || {}).forEach((k) => check('dimension.explanation', a.dimensions[k].explanation));
     ((a.relevance && a.relevance.reasons) || []).forEach((s) => check('relevance.reasons', s));
     (a.evidence || []).forEach((e) => (e.limitations || []).forEach((s) => check('evidence.limitations', s)));
+    (a.evidence || []).forEach((e) => check('evidence.claim', e.claim));
   });
   assert.ok(seen.size > 25, 'the fixture exercised many different sentences: ' + seen.size);
   assert.deepEqual([...untranslated.entries()].map(([s, where]) => where + ': ' + s), [],
     'add these sentences to public/i18n-reasons.js (or change the scorer wording together with its entry)');
+});
+
+// ------------------------------------------------------------------ 5. what a source says when it cannot deliver --
+
+test('source diagnostics: every message the server code writes has an Arabic wording that keeps its numbers and names', () => {
+  const real = [
+    'Timed out after 12 s', 'HTTP 429 from api.github.com', 'Invalid JSON from registry.npmjs.org',
+    'Request budget for "github" is used up for now', 'blocked: example.com resolves to a non-public address',
+    'blocked: unsupported protocol', 'blocked: credentials in URL', 'blocked: non-public address', 'timeout', 'too many redirects',
+    'No pageview data could be fetched for any of 3 topic(s)', '2 topic(s) had no usable data (unknown article or too little history)',
+    'Radar collection failed unexpectedly; see the server log.',
+    'getaddrinfo ENOTFOUND api.github.com', 'getaddrinfo EAI_AGAIN api.github.com', 'connect ECONNREFUSED 127.0.0.1:443',
+    'connect ETIMEDOUT 1.2.3.4:443', 'read ECONNRESET', 'socket hang up', 'fetch failed'
+  ];
+  real.forEach((m) => {
+    const out = RR.diagnostic(m, true);
+    assert.notEqual(out, m, 'not translated: ' + m);
+    assert.match(out, ARABIC_LETTER, m);
+    assert.doesNotMatch(out, /\{\d\}/, 'a placeholder was left unfilled: ' + m);
+    (m.match(/\d[\d.:]*|[a-z0-9.-]+\.(?:com|org|io)/g) || []).forEach((part) => assert.ok(out.includes(part), m + ' lost "' + part + '" -> ' + out));
+  });
+});
+
+test('source diagnostics: a "<where>: <reason>" message keeps its prefix, and unknown or non-text input is left alone', () => {
+  assert.equal(RR.diagnostic('spaces: timeout', true), 'spaces: انتهت مهلة الاتصال');
+  assert.ok(RR.diagnostic('ai agent: HTTP 503 from registry.npmjs.org', true).startsWith('ai agent: '));
+  assert.equal(RR.diagnostic('Something new went wrong', true), 'Something new went wrong');
+  assert.equal(RR.diagnostic('x: Something new', true), 'x: Something new');
+  // Outside an Arabic screen the English message is what is shown.
+  assert.equal(RR.diagnostic('timeout'), 'timeout');
+  assert.equal(RR.diagnostic(null), null);
+  assert.equal(RR.diagnostic(''), '');
+});
+
+test('source diagnostics: the table follows the message wording in the server files (a changed sentence cannot go unnoticed)', () => {
+  const expected = {
+    'src/radar/runner.js': ['Timed out after '],
+    'src/radar/http.js': ["HTTP ' + res.status + ' from ", 'Invalid JSON from ', 'Request budget for "', '" is used up for now'],
+    'src/util/safe-fetch.js': ["blocked: ' + hostname + ' resolves to a non-public address", 'blocked: unsupported protocol', 'blocked: credentials in URL', 'blocked: non-public address', "Error('timeout')", 'too many redirects'],
+    'src/radar/collectors/wikipedia.js': ['No pageview data could be fetched for any of ', ' topic(s)', ' topic(s) had no usable data (unknown article or too little history)'],
+    'src/radar/api.js': ['Radar collection failed unexpectedly; see the server log.']
+  };
+  Object.keys(expected).forEach((file) => {
+    const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    expected[file].forEach((fragment) => assert.ok(src.includes(fragment), file + ' no longer contains: ' + fragment + ' - update public/i18n-reasons.js'));
+  });
+});
+
+// ------------------------------------------------------------------ 6. descriptions the collectors write themselves --
+
+test('collector descriptions: the five sentences the collectors compose have an Arabic wording, with every number and name kept', () => {
+  const samples = {
+    'Feature requested in owner/repo (12 reactions, 3 comments).': ['owner/repo', '12', '3'],
+    'Hugging Face model for text-generation': ['text-generation'],
+    'Hugging Face model': [],
+    'Hugging Face Space (gradio)': ['gradio'],
+    'Unanswered question on softwarerecs (1 votes, 37 views, 0 answers).': ['softwarerecs', '1', '37', '0'],
+    'Wikipedia (en) daily pageviews, four weekly sums.': ['en']
+  };
+  Object.keys(samples).forEach((english) => {
+    const out = RR.explain(english, true);
+    assert.notEqual(out, english, 'not translated: ' + english);
+    assert.match(out, ARABIC_LETTER, english);
+    samples[english].forEach((part) => assert.ok(out.includes(part), english + ' lost "' + part + '" -> ' + out));
+  });
+  // A description that is the source's own text is never rewritten, even when it starts the same way:
+  // the collectors' sentences take an identifier where they name something, not free text.
+  assert.equal(RR.explain('Hugging Face model for everyone who loves cats, with a longer story', true), 'Hugging Face model for everyone who loves cats, with a longer story');
+  assert.equal(RR.explain('Hugging Face Space (a demo of something)', true), 'Hugging Face Space (a demo of something)');
+  assert.equal(RR.explain('A link is all you need to connect your LLM to anything.', true), 'A link is all you need to connect your LLM to anything.');
+});
+
+test('collector descriptions: the table follows the sentences written in the collectors (a reworded sentence cannot go unnoticed)', () => {
+  const expected = {
+    'src/radar/collectors/github.js': ["'Feature requested in '", "' reactions, '", "' comments).'"],
+    'src/radar/collectors/huggingface.js': ["'Hugging Face model for '", "'Hugging Face model'", "'Hugging Face Space ('"],
+    'src/radar/collectors/stackexchange.js': ["'Unanswered question on '", "' votes, '", "' views, '", "' answers).'"],
+    'src/radar/collectors/wikipedia.js': ["') daily pageviews, four weekly sums.'"]
+  };
+  Object.keys(expected).forEach((file) => {
+    const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    expected[file].forEach((fragment) => assert.ok(src.includes(fragment), file + ' no longer contains ' + fragment + ' - update public/i18n-reasons.js'));
+  });
 });

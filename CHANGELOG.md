@@ -12,6 +12,12 @@
 - Several adapters reading the same index (the four Google News searches) were presented as independent sources. Independence is now counted by source family.
 
 ### Added
+- **Radar for AI & Tech, Business and Trends** next to the product engine: ten free collectors (GitHub ×2, Hugging Face, npm, Hacker News ×2, Lobsters, Product Hunt feed, Stack Exchange, Wikipedia) with per-source rate budgets, isolated failures and optional free keys; entity resolution across sources; database schema v2 (reversible, backup before upgrade); scorers `tech.v1`, `business.v1`, `trend.v1` with unknowns kept unknown; the `/api/v2` radar routes (overview, settings, your decisions, export in CSV, Markdown and JSON); `Start-Radar.bat`. Every source is documented as personal use only until its terms are reviewed.
+- **New workspace:** list, reading pane and decision column (one column with a list/detail switch on a phone); a "what's new since the last update" strip; honest SVG charts (no line through gaps, none for fewer than two readings); local icons for the kind of item instead of invented product images; an honesty matrix (status, score, confidence, coverage) and a plain warning for a high score on thin evidence; your own decisions, with "I validated it" locked behind a confirmation. Design rules and tokens: [docs/DESIGN.md](docs/DESIGN.md).
+- **Neutral dark theme** (near-black and dark grey, off-white text, colour only for evidence, warnings and charts) next to the light theme, chosen before first paint and remembered. A test checks contrast in both themes and that the dark surfaces stay grey.
+- **Complete Arabic and English interface** from central dictionaries (`public/i18n*.js`): the name «رادار فرص الذكاء الاصطناعي» and the tab title, instant switch without reload, RTL and LTR, remembered. Known server sentences (scorer explanations, evidence claims, collector descriptions, source errors, the legacy engine's fixed text) are mapped to Arabic in the UI only; unknown ones are shown as received. Tests cover key parity, no Arabic outside the dictionaries, and drift against the server files.
+- **Opt-in machine translation** of source titles and descriptions (`public/radar-translate.js`): off by default, display only, original always viewable, no cookies or referrer, capped and cached. It uses Google's unofficial free endpoint, checked once from a real browser; see [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md).
+- `scripts/capture-screenshots.js` (dependency-free, drives a local Chrome or Edge) and `scripts/seed-demo-history.js` (builds a labelled demo copy of a database with synthetic history for pictures). New documentation: [docs/DESIGN.md](docs/DESIGN.md).
 - GitHub Actions workflow: `npm ci`, syntax check, the 36 tests and a start-up check of `/api/health`, on Node 20 and 22.
 - README sections on the repository history and on how the project was built.
 - **Phase 0 of the expansion plan** ([docs/strategy](docs/strategy/EXPANSION_PLAN.md)):
@@ -30,6 +36,9 @@
   - `scripts/score-report.js` (read-only before/after report). 63 new tests (properties P1 to P7, regressions, API contract, escaping); the original 36 are unchanged.
 
 ### Changed
+- README, ARCHITECTURE, FEATURES, DEVELOPMENT and HANDOVER describe the radar, the two languages and the two themes. The README screenshots are new and say that they use live data with synthetic history.
+- `scripts/capture-screenshots.js` no longer needs `playwright-core`. `scripts/capture-evidence-screenshots.js` was removed: it needed the same package and photographed screens that no longer exist in that form.
+- The product details popup no longer repeats "No verified image" twice.
 - README: one real CI status badge replaces four static badges; the Reddit HTTP 403 note is dated.
 - `docs/DATA_SOURCES.md`: documents that the autocomplete adapter's link is a generated AliExpress search URL, source families, timestamps and licensing.
 - The six-factor score is now labelled **Legacy score (product.v1), not validated** in the UI and API; its numbers are unchanged. The "Top Opportunities" filter is now "Top (legacy)" and "Multi-source" is "Multi-family".
