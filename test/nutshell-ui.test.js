@@ -126,6 +126,35 @@ test('a summary: its text, the model that wrote it, what it was based on, and th
   assert.match(ar, /data-mode="loading"/, 'the Arabic page starts its own summary');
 });
 
+test('Arabic page, English summary (the installed model does not write Arabic): tagged as English, explained, and open to translation on request', async () => {
+  const box = load();
+  const o = await open(box, radarRow(), [body({ mode: 'ai', lang: 'ar', modelReason: 'model-no-arabic' })]);
+  const h = o.html();
+  assert.match(h, /data-mode="ai"/);
+  assert.ok(h.includes('ملخص مكتوب بالإنجليزية'), 'it says the text is in English');
+  assert.ok(h.includes('لا يكتب العربية بموثوقية'), 'and why');
+  assert.match(h, /<p class="rx-nut-text" dir="auto" data-tr="block">A toolkit that helps/, 'the opt-in translation can pick it up');
+  assert.ok(h.includes('llama3.2:latest') && h.includes('لا يؤثر أبداً في الدرجة'), 'the model and the "never affects the score" note stay');
+});
+
+test('Arabic page, Arabic summary from an Arabic-capable model: no English tag, no hint, no translation hook', async () => {
+  const box = load();
+  const o = await open(box, radarRow(), [body({ mode: 'ai', lang: 'ar', text: 'أداة تساعد وكلاء البرمجيات على تنفيذ المهام.', textScript: 'ar', model: 'qwen2.5:3b' })]);
+  const h = o.html();
+  assert.ok(h.includes('أداة تساعد وكلاء البرمجيات') && h.includes('qwen2.5:3b'));
+  assert.ok(!h.includes('ملخص مكتوب بالإنجليزية') && !h.includes('لا يكتب العربية بموثوقية'));
+  assert.ok(!/data-tr=/.test(h), 'already Arabic: nothing to translate');
+});
+
+test('English page: the English-summary tag and the Arabic hint never appear', async () => {
+  const box = load();
+  box.I18N.setLang('en');
+  const o = await open(box, radarRow(), [body({ mode: 'ai', lang: 'en' })]);
+  const h = o.html();
+  assert.ok(!h.includes('Summary written in English') && !h.includes('does not write Arabic'));
+  assert.ok(!/data-tr=/.test(h));
+});
+
 test('an excerpt is labelled as the source\'s own words and as not an AI summary, with the reason there is no summary', async () => {
   const box = load();
   box.I18N.setLang('en');

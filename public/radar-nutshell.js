@@ -90,9 +90,13 @@
       "<p class=\"rx-nut-text\" dir=\"auto\" data-tr=\"block\">" + esc(d.text) + "</p>" + (withNote || "");
   }
 
+  /** A model-written summary. In Arabic with an English text (the installed model does not write Arabic), it says so and can be translated on demand. */
   function aiHtml(d) {
     var list = basisText(d.basis);
-    return "<p class=\"rx-nut-text\" dir=\"auto\">" + esc(d.text) + "</p>" +
+    var english = lang() === "ar" && d.textScript && d.textScript !== "ar";
+    return (english ? "<p class=\"rx-nut-tag\">" + esc(t("nut.aiEnglish")) + "</p>" : "") +
+      "<p class=\"rx-nut-text\" dir=\"auto\"" + (english ? " data-tr=\"block\"" : "") + ">" + esc(d.text) + "</p>" +
+      (english ? hintHtml(d.modelReason, null, false) : "") +
       "<p class=\"rx-nut-foot\">" + R.icon("spark", 14) + "<span>" + esc(t("nut.aiNote", { model: d.model || t("details.unknown") })) + (list ? " " + esc(t("nut.basis", { list: list })) : "") + "</span></p>";
   }
 

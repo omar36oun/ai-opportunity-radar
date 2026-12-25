@@ -9,7 +9,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('http');
-const { createOllama, OllamaError, pickModel, sameModel, NUM_CTX } = require('../src/nutshell/ollama');
+const { createOllama, OllamaError, pickModel, pickArabicModel, arabicCapable, sameModel, NUM_CTX } = require('../src/nutshell/ollama');
 
 const GB = 1024 * 1024 * 1024;
 const TAGS = { models: [
@@ -62,14 +62,48 @@ test('sameModel treats "name" and "name:latest" alike', function () {
   assert.ok(!sameModel('llama3.2:1b', 'llama3.2:latest'));
 });
 
+
+/* ---------- which models may write Arabic ---------- */
+
+test('only model families whose makers list Arabic are trusted to write it', function () {
+  ['qwen2.5:3b', 'qwen3:4b', 'gemma3:4b', 'gemma2:2b', 'aya-expanse:8b', 'command-r7b-arabic:7b', 'mistral-nemo:12b', 'jais:13b',
+    'hf.co/Qwen/Qwen2.5-3B-Instruct-GGUF:Q4_K_M', 'registry.example/team/gemma3:4b'].forEach(function (n) { assert.equal(arabicCapable(n), true, n); });
+  ['llama3.2:latest', 'llama3.2:1b', 'llama3.1:8b', 'phi3:mini', 'mistral:7b', 'deepseek-r1:7b', 'tinyllama', '', null, undefined].forEach(function (n) { assert.equal(arabicCapable(n), false, String(n)); });
+});
+
+test('the Arabic model is the smallest Arabic-capable one of a sensible size, else none', function () {
+  const models = [
+    { name: 'llama3.2:latest', size: 2 * GB }, { name: 'qwen2.5:0.5b', size: 0.4 * GB }, { name: 'qwen2.5:7b', size: 4.7 * GB },
+    { name: 'qwen2.5:3b', size: 1.9 * GB }, { name: 'gemma3:27b', size: 17 * GB }
+  ];
+  assert.equal(pickArabicModel(models), 'qwen2.5:3b');
+  assert.equal(pickArabicModel([{ name: 'qwen2.5:0.5b', size: 0.4 * GB }, { name: 'gemma3:27b', size: 17 * GB }]), null, 'too small or too large is not a fallback');
+  assert.equal(pickArabicModel(TAGS.models), null);
+  assert.equal(pickArabicModel(null), null);
+});
+
+test('probe: the Arabic model comes from what is installed, from OLLAMA_MODEL, or from RADAR_NUTSHELL_ARABIC', async function () {
+  const withQwen = { models: TAGS.models.concat([{ name: 'qwen2.5:3b', size: 2.1 * GB, details: { family: 'qwen2' } }]) };   // a little larger than llama3.2, so English still uses llama
+  const f = fakeFetch({ '/api/tags': async function () { return json(withQwen); } });
+  // nothing set: English by the smallest sensible model, Arabic by the Arabic-capable one
+  assert.deepEqual(await createOllama({ env: {}, fetch: f }).probe(), { ok: true, model: 'llama3.2:latest', arabicModel: 'qwen2.5:3b' });
+  // a pinned model that cannot write Arabic means Arabic readers get English; a pinned one that can, writes both
+  assert.deepEqual(await createOllama({ env: { OLLAMA_MODEL: 'llama3.2' }, fetch: f }).probe(), { ok: true, model: 'llama3.2', arabicModel: null });
+  assert.deepEqual(await createOllama({ env: { OLLAMA_MODEL: 'qwen2.5:3b' }, fetch: f }).probe(), { ok: true, model: 'qwen2.5:3b', arabicModel: 'qwen2.5:3b' });
+  // the owner can force it either way (a custom model with an unfamiliar name; or "never trust Arabic")
+  assert.deepEqual(await createOllama({ env: { RADAR_NUTSHELL_ARABIC: 'on' }, fetch: f }).probe(), { ok: true, model: 'llama3.2:latest', arabicModel: 'llama3.2:latest' });
+  assert.deepEqual(await createOllama({ env: { RADAR_NUTSHELL_ARABIC: 'off' }, fetch: f }).probe(), { ok: true, model: 'llama3.2:latest', arabicModel: null });
+  assert.deepEqual(await createOllama({ env: { RADAR_NUTSHELL_ARABIC: 'whatever' }, fetch: f }).probe(), { ok: true, model: 'llama3.2:latest', arabicModel: 'qwen2.5:3b' }, 'an unknown value means auto');
+});
+
 /* ---------- probing ---------- */
 
 test('probe reports the model it will use, and remembers the answer for a minute', async function () {
   const now = clock();
   const f = fakeFetch({ '/api/tags': async function () { return json(TAGS); } });
   const o = createOllama({ env: {}, fetch: f, now });
-  assert.deepEqual(await o.probe(), { ok: true, model: 'llama3.2:latest' });
-  assert.deepEqual(await o.probe(), { ok: true, model: 'llama3.2:latest' });
+  assert.deepEqual(await o.probe(), { ok: true, model: 'llama3.2:latest', arabicModel: null });
+  assert.deepEqual(await o.probe(), { ok: true, model: 'llama3.2:latest', arabicModel: null });
   assert.equal(f.calls.length, 1, 'the second probe is answered from memory');
   now.advance(61 * 1000);
   await o.probe();
@@ -78,8 +112,8 @@ test('probe reports the model it will use, and remembers the answer for a minute
 
 test('OLLAMA_MODEL is honoured when installed, and reported as missing when not', async function () {
   const f = fakeFetch({ '/api/tags': async function () { return json(TAGS); } });
-  assert.deepEqual(await createOllama({ env: { OLLAMA_MODEL: 'llama3.2:1b' }, fetch: f }).probe(), { ok: true, model: 'llama3.2:1b' });
-  assert.deepEqual(await createOllama({ env: { OLLAMA_MODEL: 'llama3.2' }, fetch: f }).probe(), { ok: true, model: 'llama3.2' });
+  assert.deepEqual(await createOllama({ env: { OLLAMA_MODEL: 'llama3.2:1b' }, fetch: f }).probe(), { ok: true, model: 'llama3.2:1b', arabicModel: null });
+  assert.deepEqual(await createOllama({ env: { OLLAMA_MODEL: 'llama3.2' }, fetch: f }).probe(), { ok: true, model: 'llama3.2', arabicModel: null });
   assert.deepEqual(await createOllama({ env: { OLLAMA_MODEL: 'mistral:7b' }, fetch: f }).probe(), { ok: false, reason: 'no-model' });
 });
 
@@ -249,7 +283,7 @@ test('end to end against a real HTTP server: probe, then chat', async function (
   });
   try {
     const o = createOllama({ env: { OLLAMA_BASE_URL: s.url } });
-    assert.deepEqual(await o.probe(), { ok: true, model: 'llama3.2:latest' });
+    assert.deepEqual(await o.probe(), { ok: true, model: 'llama3.2:latest', arabicModel: null });
     assert.equal(await o.chat({ system: 'S', user: 'U' }, { model: 'llama3.2:latest' }), 'A tool that does X.');
     const chat = s.hits.find(function (h) { return h.url === '/api/chat'; });
     assert.equal(chat.method, 'POST');

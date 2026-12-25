@@ -45,17 +45,27 @@ function signals() {
   ];
 }
 
+/** What a sensible model would say: the folder-bot gets its fixed English or Arabic line; anything else restates what its source wrote. */
+function answerFor(body) {
+  const user = body.messages[1].content;
+  if (/in Arabic/.test(user)) return AR_OK;
+  if (/laundry/.test(user)) return EN_OK;
+  const line = /^(?:Description|Introduction|Tagline|Post written by its author)[^\n]*?: (.+)$/m.exec(user);
+  return line ? line[1] : EN_OK;
+}
+
+const LLAMA = { name: 'llama3.2:latest', size: 2 * GB, details: { family: 'llama' } };
+
 /** A stand-in for Ollama on a loopback port. `chat` decides how /api/chat answers; every call is recorded. */
-function stubOllama(chat) {
+function stubOllama(chat, models) {
   const state = { chats: [], tags: 0, active: 0, maxActive: 0, handler: chat };
   const sendJson = (res, body, status) => { res.writeHead(status || 200, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
-  const answerFor = (body) => (/in Arabic/.test(body.messages[1].content) ? AR_OK : EN_OK);
   state.answer = (body, req, res) => sendJson(res, { message: { role: 'assistant', content: answerFor(body) }, done: true, prompt_eval_count: 320 });
   const server = http.createServer((req, res) => {
     let raw = '';
     req.on('data', (c) => { raw += c; });
     req.on('end', () => {
-      if (req.url === '/api/tags') { state.tags++; return sendJson(res, { models: [{ name: 'llama3.2:latest', size: 2 * GB, details: { family: 'llama' } }] }); }
+      if (req.url === '/api/tags') { state.tags++; return sendJson(res, { models: models || [LLAMA] }); }
       if (req.url === '/api/chat') {
         const body = JSON.parse(raw);
         state.chats.push(body);
@@ -82,11 +92,11 @@ const fakeRunner = (sigs) => ({
  */
 async function withApp(o, fn) {
   const opts = o || {};
-  const stub = opts.model === 'down' ? null : await stubOllama(opts.chat);
+  const stub = opts.model === 'down' ? null : await stubOllama(opts.chat, opts.models);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nutshell-api-'));
   const dbFile = path.join(dir, 'db.json');
   const baseUrl = stub ? stub.url : 'http://127.0.0.1:9';   // nothing listens on the discard port
-  const ollama = createOllama({ env: { OLLAMA_BASE_URL: baseUrl, RADAR_NUTSHELL_AI: opts.model === 'off' ? 'off' : 'on', RADAR_NUTSHELL_TIMEOUT_MS: '5000' } });
+  const ollama = createOllama({ env: { OLLAMA_BASE_URL: baseUrl, RADAR_NUTSHELL_AI: opts.model === 'off' ? 'off' : 'on', RADAR_NUTSHELL_ARABIC: opts.arabic || 'on', RADAR_NUTSHELL_TIMEOUT_MS: '5000' } });
   const app = createApp({
     dbFile, now: () => NOW, radarRunner: fakeRunner(signals()),
     runAdapters: async () => ({ signals: [], adapterReport: [] }),
@@ -381,8 +391,52 @@ test('two readers opening the same item at once share a single model run', async
   });
 });
 
+
+/* ---------- Arabic readers and models that cannot write Arabic ---------- */
+
+test('Arabic request, installed model cannot write Arabic: the English summary is returned, flagged, and shared with the English screen', async () => {
+  await withApp({ arabic: 'auto' }, async ({ id, nut, stub }) => {
+    const item = id('acme/folder-bot');
+    const ar = await json(await nut(item, 'ar'));
+    assert.equal(ar.mode, 'ai');
+    assert.equal(ar.lang, 'ar');
+    assert.equal(ar.text, EN_OK);
+    assert.equal(ar.textScript, 'latin');
+    assert.equal(ar.modelReason, 'model-no-arabic');
+    assert.equal(stub.chats.length, 1);
+    assert.match(stub.chats[0].messages[1].content, /write the answer in English/i, 'the model was asked for English, not for Arabic it cannot write');
+    const en = await json(await nut(item, 'en'));
+    assert.equal(en.cached, true);
+    assert.equal(stub.chats.length, 1, 'one run served both screens');
+  });
+});
+
+test('Arabic request, an Arabic-capable model installed: it writes the Arabic summary; English still uses the default model', async () => {
+  const QWEN = { name: 'qwen2.5:3b', size: 2.1 * GB, details: { family: 'qwen2' } };
+  await withApp({ arabic: 'auto', models: [LLAMA, QWEN] }, async ({ id, nut, stub }) => {
+    const item = id('acme/folder-bot');
+    const ar = await json(await nut(item, 'ar'));
+    assert.equal(ar.mode, 'ai');
+    assert.equal(ar.text, AR_OK);
+    assert.equal(ar.textScript, 'ar');
+    assert.equal(ar.model, 'qwen2.5:3b');
+    assert.equal(ar.modelReason, null);
+    const en = await json(await nut(item, 'en'));
+    assert.equal(en.model, 'llama3.2:latest');
+    assert.deepEqual(stub.chats.map((c) => c.model), ['qwen2.5:3b', 'llama3.2:latest']);
+  });
+});
+
+test('an answer that is about something else than the source is not shown, however fluent', async () => {
+  await withApp({ chat: (body, req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ message: { role: 'assistant', content: 'A product launch event for something new and exciting.' }, prompt_eval_count: 300 })); } }, async ({ id, nut }) => {
+    const r = await json(await nut(id('acme/second-bot'), 'en'));
+    assert.equal(r.mode, 'excerpt');
+    assert.equal(r.modelReason, 'invalid-output');
+  });
+});
+
 test('summaries are written one at a time, even for different items', async () => {
-  const slow = (body, req, res) => setTimeout(() => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ message: { role: 'assistant', content: EN_OK }, prompt_eval_count: 300 })); }, 120);
+  const slow = (body, req, res) => setTimeout(() => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ message: { role: 'assistant', content: answerFor(body) }, prompt_eval_count: 300 })); }, 120);
   await withApp({ chat: slow }, async ({ id, nut, stub }) => {
     const [a, b] = await Promise.all([nut(id('acme/folder-bot'), 'en').then(json), nut(id('acme/second-bot'), 'en').then(json)]);
     assert.equal(a.mode, 'ai');

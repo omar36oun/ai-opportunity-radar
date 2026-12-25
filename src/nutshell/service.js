@@ -23,7 +23,7 @@
  */
 const crypto = require('crypto');
 const { packetOfEntity, packetOfProduct, withIntro, excerptOf, basisOf } = require('./content');
-const { PROMPT_VERSION, buildMessages, validateOutput } = require('./prompt');
+const { PROMPT_VERSION, buildMessages, validateOutput, groundingOf } = require('./prompt');
 const { topicOf } = require('./intro');
 
 const MAX_QUEUE = 4;   // one summary is written at a time (a laptop CPU); a few more may wait, the rest get the excerpt
@@ -33,7 +33,7 @@ const MAX_QUEUE = 4;   // one summary is written at a time (a laptop CPU); a few
  * nothing to show). The screen has a text for each in both languages; test/nutshell-ui.test.js holds the two lists together.
  */
 const REASONS = Object.freeze({
-  model: Object.freeze(['disabled', 'ollama-unreachable', 'no-model-installed', 'recent-failure', 'model-timeout', 'model-error', 'invalid-output', 'model-declined', 'busy', 'short-source']),
+  model: Object.freeze(['disabled', 'ollama-unreachable', 'no-model-installed', 'recent-failure', 'model-timeout', 'model-error', 'invalid-output', 'model-declined', 'busy', 'short-source', 'model-no-arabic', 'source-arabic']),
   insufficient: Object.freeze(['title-only', 'no-description', 'intro-unavailable', 'headline-only', 'facts-only'])
 });
 
@@ -123,7 +123,7 @@ function createService(deps) {
       if (code === 'aborted') return { aborted: true };
       return { ok: false, modelReason: CHAT_REASONS[code] || 'model-error' };
     }
-    const checked = validateOutput(raw, lang);
+    const checked = validateOutput(raw, lang, groundingOf(packet));
     const at = new Date(now()).toISOString();
     if (checked.ok) {
       deps.cache.set(key, { text: checked.text, model: model, at: at });
@@ -182,11 +182,13 @@ function createService(deps) {
 
     // 2. A summary written earlier, or a remembered "the model could not do this one".
     const configured = deps.ollama.settings().model || 'auto';
-    const key = [id, lang, packet.hash, PROMPT_VERSION, configured].join('|');
-    const hit = deps.cache.get(key);
-    if (hit && typeof hit.text === 'string') {
-      return answer(id, lang, { mode: 'ai', text: hit.text, textScript: lang === 'ar' ? 'ar' : 'latin', model: hit.model || null, basis: basis, sourceUrl: sourceUrl, cached: true, generatedAt: hit.at || null });
-    }
+    const keyFor = function (l) { return [id, l, packet.hash, PROMPT_VERSION, configured].join('|'); };
+    // `l` is the language the text is in, which is not always the language that was asked for (see step 5).
+    const aiAnswer = function (l, r, extra) {
+      return answer(id, lang, Object.assign({ mode: 'ai', text: r.text, textScript: l === 'ar' ? 'ar' : 'latin', model: r.model || null, basis: basis, sourceUrl: sourceUrl, generatedAt: r.at || null }, extra));
+    };
+    const hit = deps.cache.get(keyFor(lang));
+    if (hit && typeof hit.text === 'string') return aiAnswer(lang, hit, { cached: true });
     if (hit && typeof hit.failed === 'string') return fallback(hit.failed);
 
     // 3. Too short to be worth a model run (a name and a word or two): the source's own words are the answer.
@@ -200,19 +202,41 @@ function createService(deps) {
       if (err && err.code === 'aborted') return { aborted: true };
       probe = { ok: false, reason: 'unreachable' };
     }
-    if (!probe.ok) return fallback(PROBE_REASONS[probe.reason] || 'model-error');
+    if (!probe.ok) {
+      // No model right now. An Arabic reader still gets the English summary written earlier, if there is one.
+      if (lang === 'ar') {
+        const en = deps.cache.get(keyFor('en'));
+        if (en && typeof en.text === 'string') return aiAnswer('en', en, { cached: true });
+      }
+      return fallback(PROBE_REASONS[probe.reason] || 'model-error');
+    }
 
-    // 5. Quick requests answer at once with the excerpt (or a placeholder) and let the page ask again for the summary.
+    // 5. The model and the language it writes. Arabic, to read or to write, only with a model family known to handle it
+    //    (tested here: Llama 3.2 turns Arabic into garbled text). A source written in Arabic is then shown as it is (the
+    //    excerpt); an Arabic reader of an English source is given the English summary, the same one the English screen
+    //    shows, which the opt-in translation can turn into Arabic. Both are better than Arabic that may be garbled.
+    const sourceArabic = Boolean(excerpt) && excerpt.textScript === 'ar';
+    if (sourceArabic && !probe.arabicModel) return fallback('source-arabic');
+    let writeLang = lang;
+    let model = probe.model;
+    if (sourceArabic || lang === 'ar') { if (probe.arabicModel) model = probe.arabicModel; else writeLang = 'en'; }
+    const key = keyFor(writeLang);
+    const note = writeLang === lang ? null : 'model-no-arabic';
+    if (writeLang !== lang) {
+      const en = deps.cache.get(key);
+      if (en && typeof en.text === 'string') return aiAnswer('en', en, { cached: true, modelReason: note });
+      if (en && typeof en.failed === 'string') return fallback(en.failed);
+    }
+
+    // 6. Quick requests answer at once with the excerpt (or a placeholder) and let the page ask again for the summary.
     if (req.quick) return excerpt ? excerptAnswer(null, 'wait-for-ai') : insufficientAnswer(null, null, 'wait-for-ai');
 
-    // 6. Ask the model (one run per summary, one at a time), then show what came back or fall back honestly.
+    // 7. Ask the model (one run per summary, one at a time), then show what came back or fall back honestly.
     const outcome = await share(key, req.signal, function (signal) {
-      return queue.run(function () { return generate(key, packet, lang, probe.model, signal); }, signal);
+      return queue.run(function () { return generate(key, packet, writeLang, model, signal); }, signal);
     });
     if (outcome.aborted) return { aborted: true };
-    if (outcome.ok) {
-      return answer(id, lang, { mode: 'ai', text: outcome.text, textScript: lang === 'ar' ? 'ar' : 'latin', model: outcome.model, basis: basis, sourceUrl: sourceUrl, generatedAt: outcome.at });
-    }
+    if (outcome.ok) return aiAnswer(writeLang, outcome, { modelReason: note });
     return fallback(outcome.modelReason);
   }
 

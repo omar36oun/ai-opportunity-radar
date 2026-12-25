@@ -59,7 +59,7 @@ function fakeModel(o) {
   return {
     calls: calls,
     settings: function () { return { model: opts.configured || '' }; },
-    probe: async function () { return typeof opts.probe === 'function' ? opts.probe() : (opts.probe || { ok: true, model: 'fake-model:3b' }); },
+    probe: async function () { return typeof opts.probe === 'function' ? opts.probe() : (opts.probe || { ok: true, model: 'fake-model:3b', arabicModel: 'fake-model:3b' }); },
     chat: async function (messages, o2) {
       calls.push({ messages: messages, model: o2.model, signal: o2.signal });
       const a = opts.answer === undefined ? EN_OK : opts.answer;
@@ -251,7 +251,7 @@ test('a model that only has technical facts is described as such when no model i
 
 test('a trend topic has no description: its Wikipedia introduction is used, with a link, and is what the model sees', async function () {
   const intro = 'A heat pump is a device that moves heat from one place to another using a small amount of energy, which lets it heat or cool a building.';
-  const s = setup(topic(), {}, async function () { return { ok: true, text: intro, from: 'Wikipedia (en)', url: 'https://en.wikipedia.org/wiki/Heat_pump', lang: 'en', cached: false }; });
+  const s = setup(topic(), { answer: 'A device that moves heat from one place to another, so a building can be warmed or cooled.' }, async function () { return { ok: true, text: intro, from: 'Wikipedia (en)', url: 'https://en.wikipedia.org/wiki/Heat_pump', lang: 'en', cached: false }; });
   const r = await ask(s, 'opp-cccccccccccc');
   assert.equal(r.mode, 'ai');
   assert.equal(r.sourceUrl, 'https://en.wikipedia.org/wiki/Heat_pump');
@@ -512,6 +512,120 @@ test('a reader who joins a run that was just cancelled gets a real answer, not s
   assert.deepEqual(await gone, { aborted: true });
   const r = await joiner;
   assert.equal(r.mode, 'ai');
+});
+
+
+/* ---------- Arabic: only from a model that can write it ---------- */
+
+const ENGLISH_ONLY = { ok: true, model: 'llama-ish:3b', arabicModel: null };
+
+test('a model that cannot write Arabic: the Arabic reader gets the English summary, written once and shared with the English screen', async function () {
+  const s = setup(repo(), { probe: ENGLISH_ONLY });
+  const ar = await ask(s, 'opp-aaaaaaaaaaaa', 'ar');
+  assert.equal(ar.mode, 'ai');
+  assert.equal(ar.lang, 'ar', 'the answer is for the Arabic screen');
+  assert.equal(ar.text, EN_OK);
+  assert.equal(ar.textScript, 'latin', 'the page can tell that this is English text on an Arabic screen');
+  assert.equal(ar.modelReason, 'model-no-arabic');
+  assert.equal(s.ollama.calls.length, 1);
+  assert.match(s.ollama.calls[0].messages.system, /Write the answer in English/);
+
+  const en = await ask(s, 'opp-aaaaaaaaaaaa', 'en');
+  assert.equal(en.text, EN_OK);
+  assert.equal(en.cached, true, 'the English screen reuses it');
+  assert.equal(en.modelReason, null);
+  const again = await ask(s, 'opp-aaaaaaaaaaaa', 'ar');
+  assert.equal(again.cached, true);
+  assert.equal(again.modelReason, 'model-no-arabic');
+  assert.equal(s.ollama.calls.length, 1, 'one model run served both screens, and the repeat visit');
+});
+
+test('with the model gone, an Arabic reader still sees the English summary written earlier; an item never summarised gets its excerpt', async function () {
+  let up = true;
+  const s = setup([repo(), repo({ id: 'opp-dddddddddddd', title: 'acme/other', signals: [Object.assign({}, repo().signals[0], { title: 'acme/other', text: DESCRIPTION + ' It also has a camera.' })] })],
+    { probe: function () { return up ? ENGLISH_ONLY : { ok: false, reason: 'unreachable' }; } });
+  await ask(s, 'opp-aaaaaaaaaaaa', 'ar');
+  up = false;
+  const known = await ask(s, 'opp-aaaaaaaaaaaa', 'ar');
+  assert.equal(known.mode, 'ai');
+  assert.equal(known.text, EN_OK);
+  assert.equal(known.cached, true);
+  assert.equal(known.textScript, 'latin');
+  const unknown = await ask(s, 'opp-dddddddddddd', 'ar');
+  assert.equal(unknown.mode, 'excerpt');
+  assert.equal(unknown.modelReason, 'ollama-unreachable');
+  assert.equal(s.ollama.calls.length, 1);
+});
+
+test('a quick Arabic request, with a model that writes English only, still shows the excerpt and says a summary is coming', async function () {
+  const s = setup(repo(), { probe: ENGLISH_ONLY });
+  const q = await ask(s, 'opp-aaaaaaaaaaaa', 'ar', { quick: true });
+  assert.equal(q.mode, 'excerpt');
+  assert.equal(q.next, 'wait-for-ai');
+  assert.equal(s.ollama.calls.length, 0);
+});
+
+test('an Arabic-capable model writes the Arabic summary, the default model the English one', async function () {
+  const s = setup(repo(), {
+    probe: { ok: true, model: 'small:3b', arabicModel: 'qwen2.5:3b' },
+    answer: function (messages) { return /Write the answer in Arabic/.test(messages.system) ? AR_OK : EN_OK; }
+  });
+  const ar = await ask(s, 'opp-aaaaaaaaaaaa', 'ar');
+  assert.equal(ar.text, AR_OK);
+  assert.equal(ar.textScript, 'ar');
+  assert.equal(ar.model, 'qwen2.5:3b');
+  assert.equal(ar.modelReason, null);
+  const en = await ask(s, 'opp-aaaaaaaaaaaa', 'en');
+  assert.equal(en.text, EN_OK);
+  assert.equal(en.model, 'small:3b');
+  assert.deepEqual(s.ollama.calls.map(function (c) { return c.model; }), ['qwen2.5:3b', 'small:3b']);
+});
+
+test('a source written in Arabic is never given to a model that cannot read Arabic: its own words are shown, on either screen', async function () {
+  const arabicRepo = repo({ signals: [Object.assign({}, repo().signals[0], { text: 'أداة مفتوحة المصدر تتحكم بذراع روبوت لطي الملابس تلقائياً، وتعمل مع محركات صغيرة شائعة بين الهواة.' })] });
+  for (const lang of ['ar', 'en']) {
+    const s = setup(arabicRepo, { probe: ENGLISH_ONLY });
+    const r = await ask(s, 'opp-aaaaaaaaaaaa', lang);
+    assert.equal(r.mode, 'excerpt', lang);
+    assert.equal(r.modelReason, 'source-arabic', lang);
+    assert.equal(r.textScript, 'ar');
+    assert.equal(s.ollama.calls.length, 0, lang + ': the model was not asked');
+  }
+});
+
+test('a source written in Arabic goes to the Arabic-capable model when there is one, whichever screen is open', async function () {
+  const arabicRepo = repo({ signals: [Object.assign({}, repo().signals[0], { text: 'أداة مفتوحة المصدر تتحكم بذراع روبوت لطي الملابس تلقائياً، وتعمل مع محركات صغيرة شائعة بين الهواة.' })] });
+  const s = setup(arabicRepo, { probe: { ok: true, model: 'small:3b', arabicModel: 'qwen2.5:3b' }, answer: function (m) { return /Write the answer in Arabic/.test(m.system) ? AR_OK : EN_OK; } });
+  const ar = await ask(s, 'opp-aaaaaaaaaaaa', 'ar');
+  assert.equal(ar.mode, 'ai');
+  assert.equal(ar.model, 'qwen2.5:3b');
+  const en = await ask(s, 'opp-aaaaaaaaaaaa', 'en');
+  assert.equal(s.ollama.calls[1].model, 'qwen2.5:3b', 'reading Arabic is still done by the model that can');
+  assert.equal(en.mode, 'ai');
+  assert.equal(en.text, EN_OK);
+  assert.equal(en.model, 'qwen2.5:3b');
+});
+
+/* ---------- answers that are well-formed but wrong ---------- */
+
+test('an English answer that is not about the source is refused (it was made up from the label), and is not asked for again', async function () {
+  const s = setup(repo(), { answer: 'A product launch event for something new.' });
+  const r = await ask(s, 'opp-aaaaaaaaaaaa', 'en');
+  assert.equal(r.mode, 'excerpt');
+  assert.equal(r.modelReason, 'invalid-output');
+  assert.equal(r.text, DESCRIPTION, 'the source\'s own words are shown instead');
+  await ask(s, 'opp-aaaaaaaaaaaa', 'en');
+  assert.equal(s.ollama.calls.length, 1, 'with a fixed seed it would answer the same again');
+});
+
+test('garbled Arabic (two scripts fused inside one word) is refused even from an Arabic-capable model', async function () {
+  const s = setup(repo(), {
+    probe: { ok: true, model: 'qwen2.5:3b', arabicModel: 'qwen2.5:3b' },
+    answer: 'مجموعة من التفاعلات في البenchmarkية الحقيقية للمصممين والمطورين.'
+  });
+  const r = await ask(s, 'opp-aaaaaaaaaaaa', 'ar');
+  assert.equal(r.mode, 'excerpt');
+  assert.equal(r.modelReason, 'invalid-output');
 });
 
 test('an already-cancelled request does no work', async function () {

@@ -9,7 +9,8 @@
  *      to plain text (no angle brackets, no invisible characters), so it cannot imitate a marker or a role;
  *   3. the user message ends by repeating the task, because small models weigh the last lines most;
  *   4. whatever the model answers is checked: plain text only, at most three sentences, the language that
- *      was asked for, no links, no claim of verification, proof, guarantee or score, no leaked markers;
+ *      was asked for, no links, no claim of verification, proof, guarantee or score, no leaked markers,
+ *      no garbled mixing of scripts, and (in English) a sentence that is really about the source;
  *   5. an answer that fails a check is thrown away and the reader gets the source's own excerpt instead;
  *   6. the summary is display text. It is never stored with the item and never read by the scorers, so even
  *      a model that was fully fooled cannot change a score, a confidence or an evidence status.
@@ -17,10 +18,10 @@
  * the screen always labels the text as written by a model from the source and possibly wrong.
  */
 const crypto = require('crypto');
-const { clean, scripts, sentences } = require('./text');
+const { clean, scripts, dominantScript, sentences } = require('./text');
 
 /** Part of every cache key: change the prompt or the checks and old summaries are no longer reused. */
-const PROMPT_VERSION = 'nutshell.v1';
+const PROMPT_VERSION = 'nutshell.v2';
 const MAX_CHARS = 460;
 const MAX_SENTENCES = 3;
 const MIN_CHARS = 12;
@@ -97,6 +98,37 @@ const LEAK = /SOURCE MATERIAL|INSUFFICIENT|\b(?:BEGIN|END) [0-9a-f]{8,}/;
 const LINK = /(?:https?:\/\/|\bwww\.)\S*|\b[\w.+-]+@[\w-]+\.[\w.-]+/i;
 const WRAPPED = /^(["'“«‘])([\s\S]*)(["'”»’])$/;
 
+// An Arabic letter stuck to a Latin one inside a single word ("البenchmarkية"): what a model that cannot really write Arabic produces.
+const MIXED = /\p{Script=Arabic}\p{Script=Latin}|\p{Script=Latin}\p{Script=Arabic}/u;
+
+// Words that only name the kind of thing, or that fit any sentence: repeating them shows nothing about the source.
+const FILLER = new Set(('that this with from your have will into they them what when which their about there these those than then also such more most some only ' +
+  'very just like make made used uses using help helps able does doing over each other many much were been being here where should could would called named ' +
+  'software repository package project product launch launched tool tools application apps model models code open source article discussion problem request ' +
+  'requests user users topic people read wikipedia hosted demo thing things type kind new').split(' '));
+
+/** The meaningful words of a text, reduced to a five-letter root so "designers" and "design" meet. */
+function keywordsOf(text) {
+  const words = String(text == null ? '' : text).toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  return words.filter(function (w) { return w.length >= 4 && !FILLER.has(w); }).map(function (w) { return w.slice(0, 5); });
+}
+
+/** Everything the source said, as one string to compare an answer with. */
+function groundingOf(packet) {
+  return [packet.title].concat(
+    packet.parts.map(function (p) { return p.text; }),
+    packet.facts.map(function (f) { return String(f.value); }),
+    packet.tags
+  ).join(' ');
+}
+
+/** Does the answer share at least one meaningful word with the source? ("A product launch event." does not.) */
+function groundedIn(answer, source) {
+  const have = new Set(keywordsOf(source));
+  if (have.size === 0) return true;   // nothing to compare with
+  return keywordsOf(answer).some(function (w) { return have.has(w); });
+}
+
 /** Arabic diacritics and the tatweel are dropped before matching, so "مُتحقَّق" and "متحقق" are the same word. */
 function plainArabic(s) { return s.replace(/[\u064b-\u065f\u0670\u0640]/g, ''); }
 
@@ -104,10 +136,11 @@ function plainArabic(s) { return s.replace(/[\u064b-\u065f\u0670\u0640]/g, ''); 
  * Check what the model wrote and turn it into the text to show.
  * @param {*} raw  whatever came back
  * @param {'ar'|'en'} lang  the language that was asked for
+ * @param {string} [source]  what the source said (groundingOf); English answers must be about it
  * @returns {{ok:true, text:string}|{ok:false, reason:string}}
- *   reason: empty | declined | markup | link | leak | claim | wrong-language | too-short | too-long
+ *   reason: empty | declined | markup | link | leak | claim | wrong-language | garbled | ungrounded | too-short | too-long
  */
-function validateOutput(raw, lang) {
+function validateOutput(raw, lang, source) {
   if (typeof raw !== 'string') return { ok: false, reason: 'empty' };
   // Some models print their reasoning first, between think tags.
   let s = raw.replace(/<think>[\s\S]*?<\/think>/gi, '');
@@ -132,7 +165,11 @@ function validateOutput(raw, lang) {
   const sc = scripts(text);
   const wanted = lang === 'ar' ? sc.arabic >= 12 && sc.arabic / sc.letters >= 0.45 : sc.latin / sc.letters >= 0.85;
   if (!wanted || sc.other / sc.letters > 0.05) return { ok: false, reason: 'wrong-language' };
+  // Foreign letters in Arabic, or two scripts fused inside one word: the model could not really write the language.
+  if (MIXED.test(text) || (lang === 'ar' && sc.other > 0)) return { ok: false, reason: 'garbled' };
+  // An English answer that shares no meaningful word with an English source was made up from the label, not the text.
+  if (lang === 'en' && source && dominantScript(source) === 'latin' && !groundedIn(text, source)) return { ok: false, reason: 'ungrounded' };
   return { ok: true, text: text };
 }
 
-module.exports = { PROMPT_VERSION, MAX_CHARS, MAX_SENTENCES, buildMessages, validateOutput, systemMessage };
+module.exports = { PROMPT_VERSION, MAX_CHARS, MAX_SENTENCES, buildMessages, validateOutput, systemMessage, groundingOf, groundedIn };

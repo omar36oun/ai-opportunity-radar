@@ -12,7 +12,7 @@ const assert = require('node:assert/strict');
 const { makeSignal } = require('../src/radar/signal');
 const registry = require('../src/collectors/registry');
 const { packetOfEntity, packetOfProduct } = require('../src/nutshell/content');
-const { buildMessages, validateOutput, PROMPT_VERSION } = require('../src/nutshell/prompt');
+const { buildMessages, validateOutput, groundingOf, groundedIn, PROMPT_VERSION } = require('../src/nutshell/prompt');
 
 const NOW_ISO = '2026-12-25T12:00:00.000Z';
 const sig = (collector, f) => makeSignal(registry.COLLECTORS.find((c) => c.id === collector), f, NOW_ISO);
@@ -151,6 +151,47 @@ test('empty, too short, rambling and non-text answers are refused', () => {
   assert.equal(ok({ a: 1 }).reason, 'empty');
   assert.equal(ok('Plants.').reason, 'too-short');
   assert.equal(ok('word '.repeat(200)).reason, 'too-long');
+});
+
+
+// ------------------------------------------------------------------- garbled and made-up answers --
+
+test('Arabic with foreign letters, or Arabic fused with Latin letters inside one word, is refused as garbled', () => {
+  const fused = validateOutput('أداة تساعد المطورين على البenchmarkية الحقيقية لعملهم اليومي.', 'ar');
+  assert.deepEqual(fused, { ok: false, reason: 'garbled' });
+  const foreign = validateOutput('أداة تعرض بروتوكول سياق المॉडيل للمطورين في عملهم اليومي.', 'ar');
+  assert.deepEqual(foreign, { ok: false, reason: 'garbled' });
+  const accented = validateOutput('أداة تعمل على máyكرتك أو هاتفك الذكي بسهولة كبيرة.', 'ar');
+  assert.deepEqual(accented, { ok: false, reason: 'garbled' });
+  // a Latin name set apart by spaces is fine
+  assert.equal(validateOutput('مكتبة تربط خدمات OpenAI بتطبيقاتك بطريقة بسيطة وسريعة.', 'ar').ok, true);
+});
+
+test('an English answer must share a meaningful word with the source; filler and the kind of thing do not count', () => {
+  const source = groundingOf(repoPacket('Teach your coding agent your design taste', '21st'));
+  assert.deepEqual(validateOutput('A product launch event.', 'en', source), { ok: false, reason: 'ungrounded' });
+  assert.deepEqual(validateOutput('A software project that does something useful for people.', 'en', source), { ok: false, reason: 'ungrounded' });
+  assert.equal(validateOutput('A tool that teaches your coding assistant what your designs should look like.', 'en', source).ok, true);
+  assert.equal(validateOutput('A product called 21st, for people who build with coding agents.', 'en', source).ok, true);
+});
+
+test('grounding matches word roots, ignores case, and is skipped when there is nothing to compare with', () => {
+  assert.equal(groundedIn('Designers get a library of motion patterns.', 'A curated collection of design patterns for developers'), true);
+  assert.equal(groundedIn('Builds fast rockets.', 'A curated collection of design patterns for developers'), false);
+  assert.equal(groundedIn('Anything at all here.', 'to be or not'), true, 'a source of only short and filler words cannot be compared with');
+  assert.equal(validateOutput('A tool for folding laundry automatically.', 'en').ok, true, 'no source given: no grounding check');
+});
+
+test('Arabic answers about an English source are not word-matched (they cannot be), but still pass every other check', () => {
+  const source = groundingOf(repoPacket('A curated collection of real-world UI interactions and design guides.', 'acme/open-ui'));
+  assert.equal(validateOutput('مجموعة منسّقة من أمثلة واجهات المستخدم وإرشادات التصميم للمطورين.', 'ar', source).ok, true);
+});
+
+test('what the grounding compares with is only what the source said: title, descriptions, facts and tags', () => {
+  const packet = repoPacket('A toolkit for browser agents.', 'octo/agent-kit');
+  const g = groundingOf(packet);
+  assert.ok(g.includes('octo/agent-kit') && g.includes('A toolkit for browser agents.') && g.includes('agents'));
+  assert.ok(!g.includes('PRIVATE NOTE'));
 });
 
 test('the checks never let an answer through that is longer than the limit', () => {
