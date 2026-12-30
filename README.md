@@ -14,7 +14,7 @@
 
 ## Screenshots
 
-> **About the pictures.** Every picture is a capture of the running application (`scripts/capture-screenshots.js`); none is mocked up or generated. They show **live data collected from the 18 radar sources and the product feeds on 2026-12-30**, plus **synthetic history** (invented earlier readings and a "yesterday" baseline, added with `scripts/seed-demo-history.js`) that exists only so the growth charts and the "what's new" strip have something to draw. On a first run most charts show a dashed "not enough history" box instead, and the strip stays quiet. The "In a nutshell" texts were written by a small local model (`llama3.2`, 3B) on a CPU-only laptop. That model cannot write Arabic reliably, so Arabic pages show its English summary and say so. Product prices are default assumptions, not quotes.
+> **About the pictures.** Every picture is a capture of the running application (`scripts/capture-screenshots.js`); none is mocked up or generated. They show **live data collected from the 19 radar sources and the product feeds on 2026-12-30**, plus **synthetic history** (invented earlier readings and a "yesterday" baseline, added with `scripts/seed-demo-history.js`) that exists only so the growth charts and the "what's new" strip have something to draw. On a first run most charts show a dashed "not enough history" box instead, and the strip stays quiet. The "In a nutshell" texts were written by a small local model (`llama3.2`, 3B) on a CPU-only laptop. That model cannot write Arabic reliably, so Arabic pages show its English summary and say so. Product prices are default assumptions, not quotes.
 
 | Products (English, light) | AI & Tech (English, dark) |
 | --- | --- |
@@ -35,7 +35,11 @@
 </p>
 
 <details>
-<summary><b>More: the main view and review list, the three states of "In a nutshell", the Arabic page, and the product tools</b></summary>
+<summary><b>More: an Arabic summary that passed the checks, the main view and review list, the three states of "In a nutshell", the Arabic page, and the product tools</b></summary>
+
+| The one Arabic summary in the 14-item test that passed the translation checks (Trends, Arabic, light; the Arabic is rough, which is why the radar labels it and checks it) | |
+| --- | --- |
+| <img src="screenshots/trends-ar-summary-light.png" alt="Trends tab in Arabic with an Arabic summary written by a local model, labelled as machine-written" width="460"> | |
 
 | Review list: items held back, with the reason (English, dark) | Products in Arabic, light, with the four dates and "Open original source" |
 | --- | --- |
@@ -103,7 +107,7 @@ Under the title of the opened item, a short paragraph says what the thing is, in
 - **Source text is data, not instructions.** It is flattened to plain text, fenced between random markers, and the answer is checked before it is shown: plain text only, one to three sentences, the right language, no links, no claim of proof or verification, and (in English) some real overlap with the source. An answer that fails is refused and the reader sees the excerpt.
 - **It cannot touch the evidence.** A summary is never read by the scorers, the evidence code or your marks, and it cannot change a score, a confidence or a status. A static test enforces the isolation and the API tests prove that scores are byte-identical before and after.
 - **Free and local.** No paid service, no cloud call. The only network use is the loopback Ollama server and, for a tracked trend topic, the Wikipedia introduction fetched when the topic is opened. The application never downloads a model.
-- **Arabic needs an Arabic-capable model.** The only models tested here were Llama 3.2 (3B and 1B), whose Arabic came out garbled, so an Arabic reader receives the English summary, clearly labelled and open to the opt-in translation, and an Arabic source is shown as its own excerpt. Arabic summaries are requested only from model families whose maker lists Arabic support (Qwen, Gemma, Aya, Command R and similar; override with `RADAR_NUTSHELL_ARABIC`). **Their output has not been tested here.**
+- **Arabic summaries are experimental, and the radar only shows Arabic it can check.** Tested 2026-12-30 with `qwen2.5:3b` (2 GB, CPU only): writing Arabic directly produced fused Latin words, invented details and fluent nonsense. So an Arabic summary is built in three steps: the model writes the English summary (all checks apply), translates that text to Arabic, then translates the Arabic **back** to English; the Arabic is shown only if the back-translation keeps the meaning, its names and numbers match the English, and it contains no stray English words. In the sample of 14 items from the four categories, **1 of 14 Arabic translations passed** (9 fell back to the labelled English summary, 4 items stayed as the source's own excerpt because the model declined to summarise them); items whose source is Hebrew are shown as the source's own text. Treat any Arabic summary as a convenience, not a fact, and open the original source.
 - **Speed.** On a CPU-only laptop the first summary after Ollama starts took about 90 seconds (model load), then 4 to 18 seconds each. Remembered summaries are instant.
 
 ## Using it
@@ -215,7 +219,7 @@ npm test        # the full suite: engine, collectors, scoring, API, security, UI
 npm run lint    # dependency-free syntax check of every .js file
 ```
 
-The suite (571 tests at version 2.1.0) uses stubbed sources, a stub Ollama server and a temporary database, so it needs no network and never touches `data/`. GitHub Actions runs the same checks on Node 20 and 22 after `npm ci`, plus a start-up check of `/api/health`. CI does not contact the live data sources and does not run a real model. Versions of Node other than 22 were verified by CI only.
+The suite (581 tests at version 2.2.0) uses stubbed sources, a stub Ollama server and a temporary database, so it needs no network and never touches `data/`. GitHub Actions runs the same checks on Node 20 and 22 after `npm ci`, plus a start-up check of `/api/health`. CI does not contact the live data sources and does not run a real model. Versions of Node other than 22 were verified by CI only.
 
 The screenshots are regenerated with `node scripts/capture-screenshots.js`; see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
@@ -238,7 +242,7 @@ Please report vulnerabilities by opening a GitHub issue without exploit details,
 - **Weights and thresholds are uncalibrated**: there are no labelled outcomes to calibrate them on. The warning "high score, thin evidence" (score ≥ 75, coverage < 50%) only adds a sentence; it changes no score.
 - **Every radar source is personal-use only** until its terms are reviewed. Commercial use needs a documented review per source first.
 - **Summaries can be wrong.** A small local model paraphrases the source and can still misread it. The text is labelled, grounded checks catch some failures, and nothing depends on it, but read the source for anything that matters.
-- **Arabic summaries are untested with a real Arabic-capable model**, and generation on a CPU-only machine is slow (about 90 seconds for the first summary).
+- **Arabic summaries from a 3B model are weak** (see above), and generation on a CPU-only machine takes 4 to 26 seconds per summary once the model is loaded (an Arabic one needs three model runs, 15 to 26 seconds, and is then remembered); loading the model after a pause adds up to a minute.
 - **Charts need history.** A growth chart needs at least two daily readings; on day one most items show the "not enough history" box.
 - **Some Business items are weak**, for example a feature request for one specific open-source project. They are shown with their (thin) evidence rather than hidden.
 - **Prices in Products are assumptions.** Without a detected price, cost and sell price use defaults you can change in Settings, and the item says so. Real product images are rarely available, so rows show a local icon for the kind of item instead of a picture.
@@ -249,7 +253,7 @@ Please report vulnerabilities by opening a GitHub issue without exploit details,
 
 Ideas, not commitments:
 
-- Try Arabic-capable local models (for example Qwen or Gemma) on real items and measure the result before trusting them.
+- Try a larger Arabic-capable model (for example a 7B to 9B Qwen or Gemma, 5 GB or more) on real items; it will not fit comfortably in 16 GB of RAM next to other work, so it was not tried.
 - A "rising terms" view that finds new vocabulary in the collected text (with a stop-list and a minimum number of independent sources).
 - Calibrate weights once there are labelled outcomes (items you later judged good or bad).
 - Review each source's terms so that a commercial mode can include them.

@@ -1,10 +1,10 @@
 # Progress checkpoint
 
-Last updated: **2026-12-30**. Read first when resuming.
+Last updated: **2026-12-30 (evening)**. Read first when resuming.
 
 ## Status - read first
 
-**Nothing is in progress.** The owner's last request (2026-12-30, discovery engine, quality and summaries) is finished and released as **2.1.0**; before it came the "In a nutshell" summaries and release 2.0.0 (2026-12-25).0.0 (new README and screenshots, versioned documentation), on top of the calm neutral dark theme, the complete Arabic and English interface and the workspace redesign. Check `git log origin/main` to see whether this branch has been fast-forwarded into `main`.
+**Nothing is in progress.** The owner's last request (2026-12-30, discovery engine, quality and summaries) is finished and released as **2.1.0**, with the follow-up (Arabic test, live refresh, filters) released as **2.2.0**; before it came the "In a nutshell" summaries and release 2.0.0 (2026-12-25).0.0 (new README and screenshots, versioned documentation), on top of the calm neutral dark theme, the complete Arabic and English interface and the workspace redesign. Check `git log origin/main` to see whether this branch has been fast-forwarded into `main`.
 
 | Item | State |
 | --- | --- |
@@ -23,6 +23,14 @@ Last updated: **2026-12-30**. Read first when resuming.
 | One-click `Start-Radar.bat`, refresh on start | Done |
 | 2.1.0: quality gate (main view / review list), four separate dates, direct-link feeds, link check after refresh, local model started on demand, real "Try again" | Done, 571 tests, see the section below and [../../CHANGELOG.md](../../CHANGELOG.md) |
 | Documentation and screenshots | Done (README, DESIGN, ARCHITECTURE, FEATURES, DEVELOPMENT, HANDOVER, DATA_SOURCES, CHANGELOG) |
+
+### 2.2.0 in short (2026-12-30, evening)
+
+- Owner approved `qwen2.5:3b` (installed with Ollama; `llama3.2:latest` and `:1b` remain). Sample of 14 items (4 AI and tech, 2 business, 4 trends, 4 products): English 4 to 16 s each, accurate to the source text; Arabic written directly was bad (fused Latin words, invented "evaporation", nonsense), so `nutshell.v5` writes English first, translates, then back-translates and compares (`roundTripOk`). Result: 1 of 14 Arabic shown, 9 fell back to labelled English, 4 stayed source excerpts.
+- Resources: about 1.8 GB RAM while loaded (free RAM min 2.2 GB of 15.8 GB), CPU 100% only while generating; the launcher stops Ollama after 15 minutes idle.
+- Fixes: Update all bypasses the adapter cache; feed items are summarised from their description (they were "thin"); Hebrew sources are shown as written (`source-language`); a number the source did not give invalidates a summary; Stack Exchange takes the newest requests; product filters `how-to`, `news`, `ad`, comparisons.
+- Live refresh on a scratch copy: 19 of 19 radar collectors ok; second forced refresh found nothing new, reported honestly. Link check: 20 of 20 sampled main-view links returned 200 and matched their titles.
+- Still open: Israeli product-deal sources (none free and allowed), Arabic quality (a 7B to 9B model would not fit comfortably), Google News links stay redirects, GitHub social preview upload is manual.
 
 ### 2.1.0 in short (2026-12-30)
 

@@ -59,6 +59,8 @@ const go = {
     ' var top = rows.filter(function (r) { return products.some(function (x) { return x.id === r.id; }); })[0];' +
     ' var p = top ? products.find(function (x) { return x.id === top.id; }) : products[0]; if (p) ' + call + '(p.id); })()',
   nav: (tab) => "setNav('" + tab + "')",
+  // Opens the first visible row whose title equals the given text (falls back to row 0).
+  rowTitled: (title) => '(function () { var rows = RadarUI.state.visible || []; var r = rows.filter(function (x) { return x.title === ' + JSON.stringify(title) + '; })[0] || rows[0]; if (r) RadarUI.select(r.id); })()',
   // Switches the list to the review list (items the quality gate kept out of the main view) and opens its first row.
   reviewTier: "(function () { var b = document.querySelector('[data-act=\"tier\"][data-tier=\"review\"]'); if (b) b.click(); var rows = RadarUI.state.visible || []; if (rows[0]) RadarUI.select(rows[0].id); })()",
   // On a phone the app starts on the list; make sure the list is what the picture shows.
@@ -80,6 +82,8 @@ const SCENES = [
   // 2.1.0: the review list with the reason an item is held back, and a product with its four dates and the original-source button.
   { name: 'review-list-en-dark', lang: 'en', theme: 'dark', device: DESKTOP, steps: [go.category('product'), go.reviewTier] },
   { name: 'products-ar-light', lang: 'ar', theme: 'light', device: DESKTOP, steps: [go.category('product'), "setMode('dropship')", go.row(0)] },
+  // 2.2.0: an Arabic summary that passed the translation and back-translation checks (the Wikipedia topic "Heat pump").
+  { name: 'trends-ar-summary-light', lang: 'ar', theme: 'light', device: DESKTOP, steps: [go.category('market-trend'), go.rowTitled('Heat pump')] },
   { name: 'ai-tech-ar-light', lang: 'ar', theme: 'light', device: DESKTOP, steps: [go.category('ai-tech'), go.chartRow(1)] },
   { name: 'ai-tech-ar-dark', lang: 'ar', theme: 'dark', device: DESKTOP, steps: [go.category('ai-tech'), go.chartRow(1)] },
   { name: 'ai-tech-en-dark', lang: 'en', theme: 'dark', device: DESKTOP, steps: [go.category('ai-tech'), go.chartRow(1)] },

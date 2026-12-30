@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.2.0 – 2026-12-30 – Honest Arabic summaries, a real Update all, fewer non-products
+
+Follow-up to 2.1.0 after approving a download of `qwen2.5:3b` and testing summaries on a sample from all four categories with live data.
+
+### Added
+- **Arabic summaries that are checked.** English summary first, then its translation, then a back-translation; shown only if the meaning survives (see README, "Known limits"). Otherwise the labelled English summary. In the 14-item sample 1 passed, 9 fell back to English and 4 stayed as the source excerpt.
+- **Number check.** A number, price or year in a summary that the source never gave makes the summary invalid.
+- **Techtime (Israel)** feed (business and tech news from Israel, English). Hebrew sources are shown as written, never summarised.
+- Product filter reasons: `how-to`, `news`, `ad`; comparison articles ("X vs. Y") count as general articles.
+
+### Fixed
+- **Update all now fetches again.** The button asked for cached results for up to 3 minutes on the product side; it now bypasses the short cache (the per-minute budgets still protect the sources). Radar sources were already bypassed.
+- **Feed items looked thin.** The summary rules ignored the description text of TechCrunch, The Verge, Ars Technica, Hugging Face blog, Geektime, Techtime, Globes, DEV and Hugging Face papers items, so they were classed "thin"; business items in the main view went from 2 to 27, and thin AI and tech items from 188 to 92.
+- **Old Stack Exchange requests.** The collector now takes the newest unanswered requests of the last 90 days instead of the most-voted of the last year (those were 6 to 12 months old and rightly kept out of the main view).
+- "Best X (2026)" guides, "I found 61 gifts" lists and "23 ... gifts" lists are no longer shown as products.
+
+- Tests: 571 -> 581 (number check, round trip, feed descriptions, Hebrew sources, forced refresh, product filters). Four older tests were updated because Arabic now takes three model runs.
+
+### Measured (CPU only, 15.8 GB laptop, `qwen2.5:3b`)
+- 4 to 26 s per summary once loaded (English 4 to 16 s; Arabic 15 to 26 s for three runs); remembered summaries are instant.
+- While the model is loaded: about 1.8 GB of RAM (free RAM never below 2.2 GB in the test); CPU at 100% only during generation; the radar stops the model 15 minutes after the last request.
+
+### Known limits
+- Arabic from a 3B model is weak; most Arabic requests fall back to English on purpose. No free, reliable source of Israeli product deals was found (Calcalist, Times of Israel: 403; Reddit: 403; Hebrew Google News: 1 item).
+
 ## 2.1.0 – 2026-12-30 – Fresher discovery, a quality gate and a local model that starts itself
 
 Triggered by a report that one dehumidifier headline sat on top for weeks, new results were few, and the "local model is not running" message had a retry button that did nothing.

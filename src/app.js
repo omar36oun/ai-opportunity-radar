@@ -392,7 +392,7 @@ function createApp(options) {
   app.get('/api/openapi.json', function (req, res) {
     res.json({
       openapi: '3.1.0',
-      info: { title: 'AI Opportunity Radar API', version: '2.1.0' },
+      info: { title: 'AI Opportunity Radar API', version: '2.2.0' },
       paths: {
         '/api/products': { get: { summary: 'List deduplicated product entities with six-factor scores and evidence' } },
         '/api/refresh': { post: { summary: 'Run the product adapters and the radar collectors and resolve entities. Body (optional): scope (all | products | radar), force (bypass the 10-minute collector cache)' } },
