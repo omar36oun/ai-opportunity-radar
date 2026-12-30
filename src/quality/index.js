@@ -34,7 +34,10 @@ const EVERGREEN = [
   /\b(?:best|top)\b[^.]{0,60}\b(?:of|in|for)\s+20\d\d\b/i,
   /^\s*(?:the\s+)?\d{1,3}\+?\s+(?:best|top|viral|hottest|trending|amazing|useful|gadgets?|gifts?|products?|ideas?|finds)\b/i,
   /\b(?:guide|ideas to sell|how to find|how to choose|buying guide)\b/i,
-  /\b(?:gift ideas|gift guide|wishlist)\b/i
+  /\b(?:gift ideas|gift guide|wishlist)\b/i,
+  // "I found 61 gifts", "I tested 105 products", "23 shockingly cool FSA-eligible gifts": personal lists, not one product.
+  /^\s*I\s+(?:found|tested|tried|reviewed|ranked)\s+\d+/i,
+  /\b\d{1,3}\+?\s+(?:[\w/'’-]+\s+){0,4}(?:gifts?|ideas)\b/i
 ];
 
 function ms(v) {

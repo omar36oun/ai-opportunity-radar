@@ -100,7 +100,7 @@ function finish(base, parts, facts, tags) {
   if (descriptive.length) level = 'described';
   else if (words >= MIN_WORDS_FOR_AI) level = 'headline';
   else if (facts.length && (base.kind === 'model' || base.kind === 'space')) level = 'facts';
-  const packet = Object.assign({}, base, { parts: arranged, facts: facts.slice(0, 4), tags: tags, level: level, words: words, aiWorthy: level === 'facts' || words >= MIN_WORDS_FOR_AI });
+  const packet = Object.assign({}, base, { parts: arranged, facts: facts.slice(0, 4), tags: tags, level: level, words: words, aiWorthy: level === 'facts' || (level === 'described' && words >= MIN_WORDS_FOR_AI) });
   packet.hash = crypto.createHash('sha256').update(JSON.stringify([packet.id, packet.category, packet.kind, packet.title, packet.parts, packet.facts, packet.tags])).digest('hex').slice(0, 32);
   return packet;
 }

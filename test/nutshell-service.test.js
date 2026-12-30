@@ -219,21 +219,23 @@ test('a description too short to be worth a model run is shown as the source wro
   assert.equal(s.ollama.calls.length, 0);
 });
 
-test('an item with only a headline: the model may explain it; without one the answer is an honest "headline only"', async function () {
+test('an item with only a headline is never explained by the model: the answer is an honest "headline only"', async function () {
   const withModel = setup(product());
   const r1 = await ask(withModel, 'ent-111111111111');
-  assert.equal(r1.mode, 'ai');
+  assert.equal(r1.mode, 'insufficient');
+  assert.equal(r1.reason, 'headline-only');
+  assert.equal(r1.text, null);
+  assert.equal(withModel.ollama.calls.length, 0, 'the model is not even asked');
   const quick = setup(product());
   const q = await ask(quick, 'ent-111111111111', 'en', { quick: true });
-  assert.equal(q.mode, 'pending', 'no excerpt exists yet, so the page shows its placeholder');
-  assert.equal(q.next, 'wait-for-ai');
+  assert.equal(q.mode, 'insufficient');
   assert.equal(q.text, null);
 
   const without = setup(product(), { probe: { ok: false, reason: 'unreachable' } });
   const r2 = await ask(without, 'ent-111111111111');
   assert.equal(r2.mode, 'insufficient');
   assert.equal(r2.reason, 'headline-only');
-  assert.equal(r2.modelReason, 'ollama-unreachable');
+  assert.equal(r2.modelReason, 'short-source', 'the model is irrelevant: there is nothing to explain');
   assert.equal(r2.text, null, 'the headline is already the title: repeating it would only look like an explanation');
 });
 

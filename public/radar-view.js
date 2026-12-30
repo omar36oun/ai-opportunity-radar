@@ -157,7 +157,7 @@
 
   function compute() {
     var m = mode();
-    if (m === "product") { S.visible = S.allItems; return; }
+    if (m === "product") { S.visible = S.allItems.filter(function (i) { return R.tierOf(i) === S.tier; }); return; }
     var f = { q: S.query, minCov: m === "saved" ? 0 : S.minCoverage, focus: S.focus, bucket: m === "saved" || S.focus ? null : bucketOf(S.category), tier: m === "saved" ? null : S.tier };
     var list = R.filterItems(S.allItems, f);
     S.visible = m === "saved" ? list : R.sortItems(list, S.sort);
@@ -193,7 +193,8 @@
 
   function listHead() {
     var pill = S.focus ? "<button class=\"rx-filterpill\" data-act=\"focus-clear\">" + esc(t("delta.showing", { what: t("focus." + S.focus) })) + " " + R.icon("dismissed", 12) + "</button>" : "";
-    return "<div class=\"rx-listhead\"><span>" + esc(t("list.count", { n: S.visible.length, total: S.allItems.length })) + "</span>" + pill + "</div>";
+    var tiers = mode() === "product" ? "<div class=\"rx-tiers rx-tiers--list\" role=\"group\" aria-label=\"" + esc(t("tier.label")) + "\">" + tierChips() + "</div>" : "";
+    return tiers + "<div class=\"rx-listhead\"><span>" + esc(t("list.count", { n: S.visible.length, total: S.allItems.length })) + "</span>" + pill + "</div>";
   }
 
   /** Update only which row is current: selecting must not redraw (and so rescroll) the list. */

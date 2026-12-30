@@ -47,6 +47,9 @@ test('a date that only says when the radar asked is not a publication date', () 
 
 test('evergreen listicles, outdated years and shop search pages are review items, not products', () => {
   assert.ok(run(product({ title: '27 Viral TikTok Finds That Make Great Gift Ideas' })).reasons.includes('evergreen'));
+  assert.ok(run(product({ title: 'I Found 61 Gifts for Brothers That Still Arrive on Time' })).reasons.includes('evergreen'));
+  assert.ok(run(product({ title: 'Use it or lose it: 23 shockingly cool FSA/HSA-eligible gifts to buy' })).reasons.includes('evergreen'));
+  assert.ok(!run(product({ title: 'Dehumidifier drops from 150 to 115 euros with a code' })).reasons.includes('evergreen'));
   assert.ok(run(product({ title: 'The Best New Gadgets and Hi-Fi Releases of 2025 (Updated)' })).reasons.includes('outdated-year'));
   assert.ok(!run(product({ title: 'CES 2026 highlights: new gadgets you can already buy' })).reasons.includes('outdated-year'), 'this year is not outdated');
   const kw = run(product({ title: 'best portable winter shelter', canonicalUrl: 'https://www.aliexpress.com/w/wholesale-best-portable-winter-shelter.html' }));

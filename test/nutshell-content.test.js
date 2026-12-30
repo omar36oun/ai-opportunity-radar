@@ -243,10 +243,10 @@ test('a product: up to three distinct headlines, and the written problem and sol
   assert.ok(!/overallScore|netProfit|149|مراجعة مغذي/.test(text), 'scores, prices and the Arabic title are not part of the source text');
 });
 
-test('a product known only by a news headline can be restated but has no excerpt', () => {
+test('a product known only by a news headline is never sent to a model and has no excerpt', () => {
   const p = packetOfProduct({ id: 'ent-111111111111', title: 'Humanoid robot learns to fold laundry on its own', sources: [{ source: 'Google News: Amazon trend headlines', title: 'Humanoid robot learns to fold laundry on its own' }] });
   assert.equal(p.level, 'headline');
-  assert.equal(p.aiWorthy, true);
+  assert.equal(p.aiWorthy, false, 'a headline alone is not enough to explain anything');
   assert.equal(excerptOf(p), null);
 });
 
