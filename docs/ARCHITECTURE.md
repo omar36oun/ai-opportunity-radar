@@ -40,17 +40,22 @@ src/
   nutshell/               "In a nutshell": a plain-language summary of ONE opened item (section "In a nutshell" below)
     content.js            what a summary may be written from: only text the source wrote, never scores, evidence or your marks
     prompt.js             the versioned prompt, the fencing of untrusted text, and the checks on what the model wrote back
-    ollama.js             local-model client: probe, one request at a time, timeout, cool-down, choice of an Arabic-capable model
+    ollama.js             local-model client: probe, start-on-demand (through the launcher), one request at a time, timeout, cool-down, choice of an Arabic-capable model
     intro.js              the Wikipedia introduction of a tracked trend topic, fetched when the topic is opened (SSRF-safe client)
     cache.js              remembered summaries: a JSON file beside the database, 30 days, 600 entries, atomic writes
     service.js            decides what to show: ai | excerpt | insufficient | pending; one model run at a time; reader-leaves cancellation
     router.js             GET /api/v2/opportunities/:id/nutshell?lang=ar|en[&quick=1]
     text.js               small text helpers (scripts, sentences, cutting)
     index.js              createNutshell(): the wiring src/app.js uses
+  local-model/launcher.js starts the INSTALLED Ollama hidden (one model, one request at a time) and stops only the process id it started
+  quality/index.js        the quality gate: main view or review list, with reasons, and the four dates (published, first seen, last collected, link checked)
+  quality/linkcheck.js    bounded "is the original page still there?" after each refresh (SSRF-safe client)
   db/store.js             JSON read (corrupt-file recovery), atomic write, backup before schema upgrade
   db/migrations.js        schema versions with reversible up/down steps (pure functions)
   data/seed-products.js   five labelled sample entries for a fresh install
   util/safe-fetch.js      SSRF-safe HTTP client
+  util/feed.js            dependency-free RSS/Atom reader (dates stay null when unknown, http(s) links only, markup and script dropped)
+  collectors/feeds.js     the feed sources (publisher RSS, Hugging Face papers, DEV): data, licence notes, relevance words
   util/text.js            sanitizeText / safeHttpUrl for untrusted external text
 shared/profit-calc.js     profit maths, used by the server AND served to the browser at /shared/
 public/                   the browser UI, plain scripts with no build step (see "Browser UI" below and docs/DESIGN.md)

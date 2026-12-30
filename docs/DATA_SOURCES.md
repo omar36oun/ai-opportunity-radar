@@ -7,12 +7,25 @@ Each adapter returns at most 2–3 items per run and is cached for 3 minutes. Ad
 | Reddit r/DidntKnowIWantedThat | `reddit` | `reddit.com/r/DidntKnowIWantedThat/hot.json` | **Disabled by default.** Reddit answered HTTP 403 (JSON) and 404 (RSS) when probed on 2026-12-15. `RADAR_ENABLE_REDDIT=1` turns it on |
 | Hacker News Hardware Signal | `hacker-news` | HN Algolia search `smart gadget OR hardware OR sensor` | ok (live run 2026-12-15: 2 items) |
 | Google Buyer-Intent Autocomplete | `google-autocomplete` | `suggestqueries.google.com`, prefix *"best portable winter "* | ok (2 items) |
-| Google News: Amazon trend headlines | `google-news` | Google News RSS search for *Amazon Movers / Best Sellers winter home gadget …* | ok (3 items) |
-| Google News: TikTok / gift trend headlines | `google-news` | Google News RSS search for *TikTok Made Me Buy It Christmas gift gadget 2026* | ok (3 items) |
+| Google News: Amazon trend headlines | `google-news` | Google News RSS search for *Amazon Movers / Best Sellers winter home gadget …*, last 14 days | ok, but often 0 items: checked 2026-12-30, a 7-day window returns 0 to 2 items per query |
+| Google News: TikTok / gift trend headlines | `google-news` | Google News RSS search for *TikTok Made Me Buy It Christmas gift gadget 2026*, last 14 days | ok (8 items on 2026-12-30) |
 | Google News: AliExpress / Alibaba headlines | `google-news` | Google News RSS search for *AliExpress OR Alibaba trending dropshipping winter products* | ok (3 items) |
 | Google News: Kickstarter / smart-home headlines | `google-news` | Google News RSS search for *Kickstarter OR Made-in-China smart home gadget winter* | ok (3 items) |
 
 All requests go through the SSRF-safe client in `src/util/safe-fetch.js` (public addresses only, redirects re-validated, response size and time capped).
+
+### Feeds added in 2.1.0 (checked live 2026-12-30)
+
+Direct links to the original article, the publisher's own date and a short description (at most 400 characters; never the article body). Each publisher is its own family. All are personal-use only: published for feed readers, terms not reviewed for commercial reuse. Defined in `src/collectors/feeds.js`.
+
+| Source | Pipeline | Region / language | Result of the live run |
+| --- | --- | --- | --- |
+| Gadget Flow, Yanko Design, Engadget, Gizmodo, WIRED | product | global, English | 8, 8, 6, 2, 8 recent product entries |
+| TechCrunch, The Verge, Ars Technica, Hugging Face blog | AI & Tech | global, English | 13, 8, 2, 25 recent entries (general feeds are limited to AI and developer headlines) |
+| Hugging Face daily papers, DEV Community (tag ai) | AI & Tech | global, English | 30, 30 |
+| Geektime, Globes | Business | Israel, Hebrew | 19, 7 recent entries about startups, products and technology |
+
+Not added, and why: Calcalist (HTTP 403 to automated clients), Reddit (HTTP 403), Indie Hackers (no feed), VentureBeat (HTTP 429), a Hebrew Google News search (HTTP 429 after a few requests). Israeli *product deals* remain a gap: no free, public, terms-friendly source was found.
 
 ## Source families and independence
 
@@ -34,7 +47,8 @@ The project may be used for personal research now and possibly commercially late
 | Reddit | `restricted` | Reddit's Data API reportedly needs approval for commercial use (vendor-reported, not read from Reddit). Keep disabled unless you have legitimate access |
 | Hacker News (Algolia API) | `unverified` | Rate limit documented (10,000 requests per hour per IP); commercial terms not checked |
 | Google Autocomplete | `unverified` | Unofficial endpoint; no terms located |
-| Google News RSS (×4) | `unverified` | Terms of the feed not located |
+| Google News RSS (×4) | `unverified` | The feed's own notice says it is for personal, non-commercial use in a feed reader (read 2026-12-30): treat as personal-use only |
+| Publisher feeds, Hugging Face papers, DEV (13) | `unverified` | Public feeds/listings; terms not reviewed for commercial reuse |
 
 Every collector without `allowed` is **personal-use-only**. This is enforced, not just documented: with `RADAR_COMMERCIAL_MODE=1` the runner makes no request to such a source and reports it as `excluded_commercial_mode`. Today that means commercial mode collects nothing, which is the honest result until terms are reviewed. The API and UI label these sources as personal-use-only.
 

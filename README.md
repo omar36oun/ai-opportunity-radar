@@ -65,9 +65,9 @@ Finding what is worth researching is mostly noise. The radar automates the first
 
 | Tab | What it shows | Sources |
 | --- | --- | --- |
-| **Products** | Local-commerce and dropshipping candidates, with a profit calculator and a sales pack. The legacy `product.v1` heuristic is kept, labelled as a legacy baseline | Hacker News, Google News searches, Google autocomplete (Reddit is off by default) |
-| **AI & Tech** | New repositories, models, packages and launches, ranked by growth and adoption relative to the other candidates | GitHub, Hugging Face, npm, Hacker News "Show", Lobsters, the Product Hunt public feed |
-| **Business** | Problems people state publicly, quoted as written: unanswered tool requests, highly reacted feature requests | Stack Exchange, GitHub issues, Hacker News "Ask" |
+| **Products** | Local-commerce and dropshipping candidates, with a profit calculator and a sales pack. The legacy `product.v1` heuristic is kept, labelled as a legacy baseline | Gadget Flow, Yanko Design, Engadget, Gizmodo, WIRED (direct links), Hacker News, Google News searches, Google autocomplete (Reddit is off by default) |
+| **AI & Tech** | New repositories, models, packages and launches, ranked by growth and adoption relative to the other candidates | GitHub, Hugging Face (models, daily papers, blog), npm, Hacker News "Show", Lobsters, Product Hunt, DEV, TechCrunch, The Verge, Ars Technica |
+| **Business** | Problems people state publicly, quoted as written: unanswered tool requests, highly reacted feature requests | Stack Exchange, GitHub issues, Hacker News "Ask", Geektime and Globes (Israel, Hebrew) |
 | **Trends** | Weekly Wikipedia readership of topics you choose, with cross-source capsules | Wikipedia pageviews plus the sources above |
 
 ## How the evidence works
@@ -211,7 +211,7 @@ npm test        # the full suite: engine, collectors, scoring, API, security, UI
 npm run lint    # dependency-free syntax check of every .js file
 ```
 
-The suite (538 tests at version 2.0.0) uses stubbed sources, a stub Ollama server and a temporary database, so it needs no network and never touches `data/`. GitHub Actions runs the same checks on Node 20 and 22 after `npm ci`, plus a start-up check of `/api/health`. CI does not contact the live data sources and does not run a real model. Versions of Node other than 22 were verified by CI only.
+The suite (571 tests at version 2.1.0) uses stubbed sources, a stub Ollama server and a temporary database, so it needs no network and never touches `data/`. GitHub Actions runs the same checks on Node 20 and 22 after `npm ci`, plus a start-up check of `/api/health`. CI does not contact the live data sources and does not run a real model. Versions of Node other than 22 were verified by CI only.
 
 The screenshots are regenerated with `node scripts/capture-screenshots.js`; see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 

@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.1.0 – 2026-12-30 – Fresher discovery, a quality gate and a local model that starts itself
+
+Triggered by a report that one dehumidifier headline sat on top for weeks, new results were few, and the "local model is not running" message had a retry button that did nothing.
+
+### Causes found
+- **Stale items on top.** Product items from the first run had no publication date, and a repeated sighting never filled it in; "last seen" moved forward every refresh, so an old article looked current. Example found in the data: a 2023 article seen on 2026-12-25.
+- **Few new results.** The product side was four Google News searches (one index) returning three best-ranked items each, with no date window; Google News links are redirects, not article links.
+- **A source that "timed out".** Hacker News unmet-needs ran six searches one after another inside a 30 s limit.
+- **Model "not running".** Ollama was installed but never started, and the radar only probed it, so Try again re-asked a service that was down.
+
+### Added
+- **Quality gate** (`src/quality`): every item is in the main view or the review list, with reasons (stale, undated and old, evergreen list article, outdated year, shop search page, sample data, too little text, lone comment, duplicate, irrelevant, dead link). Nothing is deleted and no score changes. The four dates (published at the source, first seen, last collected, link last checked) are kept apart; unknown stays unknown.
+- **13 free sources**: Gadget Flow, Yanko Design, Engadget, Gizmodo, WIRED, TechCrunch, The Verge, Ars Technica, Hugging Face blog and daily papers, DEV Community, Geektime and Globes (Israel, Hebrew). Direct article links, publisher dates, short descriptions. Personal-use only, documented in docs/DATA_SOURCES.md.
+- **Link check** after each refresh (25 links at most, SSRF-safe): a page that is gone for good (404, 410, unknown host) moves the item to review.
+- **Model start-on-demand** (`src/local-model/launcher.js`): Try again now starts the installed Ollama (hidden, one model, unloaded after 10 idle minutes, stopped after 15 idle minutes and when the radar exits, only the process it started). `RADAR_NUTSHELL_AUTOSTART=off` disables it. New reasons: not installed, could not start.
+- Interface: Main view / Review list switch, the source's own description on each row, "seen by N independent sources", dates and an "Open original source" button in the detail pane (Arabic and English).
+
+### Changed
+- Google News searches ask for the last 14 days and keep up to 8 recent entries; Hacker News searches run in parallel with six more phrases; the first page of a list is 30 rows.
+- A repeated sighting now fills in a missing publication date and description (never overwrites a known one).
+- Tests: 538 -> 571. Corrections to older tests (documented in the commits): collector counts, the Google News per-run limit (3 -> 8), the retry list gained "could not start", and the nutshell isolation rule now routes process control through a separate launcher module.
+
+### Known limits
+- Google News links still go through Google; the radar says so on the button. Israeli product deals have no source yet. Arabic summaries still need an Arabic-capable model (none is installed; nothing is downloaded without approval).
+
 ## 2.0.0 – 2026-12-25 – From a product-discovery tool to an opportunity radar
 
 This release widens the original product-discovery tool into a radar for four kinds of opportunity (products, AI & tech, business problems, trends), adds the evidence framework behind every score, a complete Arabic and English interface with a light and a dark theme, and the plain-language "In a nutshell" summary. It is a major version because the scoring output changed shape (`assessment`, evidence status, coverage), several labels changed meaning (the old six-factor score is now a labelled legacy baseline), and the database schema moved to version 2. Version 1.0.0 was never tagged on GitHub.
