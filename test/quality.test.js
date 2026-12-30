@@ -73,6 +73,19 @@ test('radar items use their category window; trends are never stale', () => {
   assert.equal(assess(topic, { category: 'market-trend', signals: [], level: 'described', nowMs: NOW }).tier, 'main');
 });
 
+test('a business item that is only one comment is review; backed by a story or an issue it is not', () => {
+  const comment = { title: 'I wish there was a good source for subscription usage', firstSeen: daysAgo(2), lastSeen: daysAgo(0), signals: [{ collectorId: 'hacker-news-asks', observedAt: daysAgo(2), facts: { commentHit: true } }] };
+  const lone = assess(comment, { category: 'business', signals: comment.signals, level: 'described', nowMs: NOW });
+  assert.ok(lone.reasons.includes('comment-only'));
+  const backed = Object.assign({}, comment, { signals: comment.signals.concat([{ collectorId: 'github-issue-demand', observedAt: daysAgo(3), facts: {} }]) });
+  assert.ok(!assess(backed, { category: 'business', signals: backed.signals, level: 'described', nowMs: NOW }).reasons.includes('comment-only'));
+});
+
+test('a trend topic is not "thin" just because its description is fetched later', () => {
+  const topic = { title: 'Some topic', firstSeen: daysAgo(3), lastSeen: daysAgo(0), signals: [] };
+  assert.equal(assess(topic, { category: 'market-trend', signals: [], level: 'bare', nowMs: NOW }).tier, 'main');
+});
+
 test('duplicates: same link or the same headline words point at the first sighting', () => {
   const list = [
     { id: 'b', title: 'Aldi bestselling dehumidifier is finally back in stores', url: 'https://a.example/1', firstSeen: daysAgo(1) },

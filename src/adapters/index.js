@@ -90,8 +90,8 @@ function googleNewsAdapter(id, query, sourceName, mode, season) {
     name: sourceName,
     run: async function(ctx) {
       const get = (ctx && ctx.fetch) || fetchWithTimeoutAndRetry;
-      // "when:7d" asks Google for the last week only: without it the same few best-ranked (often months-old) pages come back every time.
-      const res = await get('https://news.google.com/rss/search?q=' + query + '+when:7d&hl=en-US&gl=US&ceid=US:en', {}, 5000, 1);
+      // "when:14d" asks Google for the last two weeks only (checked 2026-12-30: a week returns 0-2 items per query): without it the same few best-ranked (often months-old) pages come back every time.
+      const res = await get('https://news.google.com/rss/search?q=' + query + '+when:14d&hl=en-US&gl=US&ceid=US:en', {}, 5000, 1);
       const xml = await res.text();
       const cutoff = ((ctx && ctx.now) ? ctx.now() : Date.now()) - NEWS_MAX_AGE_DAYS * 86400000;
       return parseRssFeed(xml, sourceName, mode, season, 12).filter(function(i) { return !i.observedAt || Date.parse(i.observedAt) >= cutoff; }).slice(0, 8);
@@ -152,7 +152,7 @@ const ADAPTERS = [
     name: 'Hacker News Show/Hardware',
     run: async function(ctx) {
       const get = (ctx && ctx.fetch) || fetchWithTimeoutAndRetry;
-      const res = await get('https://hn.algolia.com/api/v1/search_by_date?query=smart+gadget+OR+hardware+OR+sensor&tags=story&hitsPerPage=10&numericFilters=points>2', {}, 5000, 1);
+      const res = await get('https://hn.algolia.com/api/v1/search_by_date?query=smart+gadget+OR+hardware+OR+sensor&tags=story&hitsPerPage=10', {}, 5000, 1);
       const j = await res.json();
       return (j.hits || []).filter(function(h) { return h && h.title; }).map(function(h) {
         return {

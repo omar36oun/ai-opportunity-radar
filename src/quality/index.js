@@ -27,7 +27,7 @@ const FRESH_DAYS = Object.freeze({ product: 21, 'ai-tech': 60, business: 120, 'm
 
 /** Review reasons, in the order they are reported. The screen translates each code. */
 const REASONS = Object.freeze([
-  'sample-data', 'irrelevant', 'dead-link', 'not-a-product', 'evergreen', 'outdated-year', 'stale', 'undated-old', 'thin', 'duplicate'
+  'sample-data', 'irrelevant', 'dead-link', 'not-a-product', 'evergreen', 'outdated-year', 'stale', 'undated-old', 'thin', 'comment-only', 'duplicate'
 ]);
 
 const EVERGREEN = [
@@ -117,7 +117,10 @@ function assess(item, o) {
   }
 
   // Nothing the source wrote about it beyond a headline or a name: not enough to explain what it is.
-  if (o.level && o.level !== 'described' && o.level !== 'facts') add('thin');
+  // (A trend topic is a time series: its description, the Wikipedia introduction, is fetched when it is opened.)
+  if (o.level && o.level !== 'described' && o.level !== 'facts' && category !== 'market-trend') add('thin');
+  // One person's comment is chatter, not a market need, unless something else (a story, an issue, another source) backs it.
+  if (category === 'business' && signals.length > 0 && signals.every(function (s) { return s && s.facts && s.facts.commentHit === true; })) add('comment-only');
   if (o.duplicateOf) add('duplicate');
 
   return {

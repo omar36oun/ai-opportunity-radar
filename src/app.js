@@ -21,6 +21,8 @@ const enrichRouter = require('./engine/enrich');
 const executionPackRouter = require('./engine/execution-pack');
 const SEED_PRODUCTS = require('./data/seed-products');
 const quality = require('./quality');
+const { checkLinks } = require('./quality/linkcheck');
+const { safeFetch } = require('./util/safe-fetch');
 const { createLauncher } = require('./local-model/launcher');
 const { packetOfEntity, packetOfProduct, excerptOf } = require('./nutshell/content');
 const { readRaw, readFull, writeAtomic } = require('./db/store');
@@ -311,6 +313,29 @@ function createApp(options) {
     res.json({ ok: true, product: present(item, false) });
   });
 
+  /**
+   * Test the original links of the items the radar shows (a bounded number per refresh), then store the result in one
+   * synchronous read-modify-write that touches nothing but each item's linkCheck. Tests with injected adapters skip it.
+   */
+  async function verifyLinks(scope) {
+    if (opts.runAdapters && !opts.checkFetch) return { checked: 0, dead: 0, skipped: 'offline' };
+    const fetcher = opts.checkFetch || safeFetch;
+    const before = readFull(dbFile);
+    const cands = [];
+    if (scope !== 'radar') before.products.forEach(function (p) { cands.push({ id: p.id, url: p.canonicalUrl || null, lastSeen: p.lastSeen, linkCheck: p.linkCheck }); });
+    if (scope !== 'products') before.opportunities.forEach(function (e) {
+      const s = e.signals.find(function (x) { return x.url; });
+      cands.push({ id: e.id, url: (s && s.url) || e.url || null, lastSeen: e.lastSeen, linkCheck: e.linkCheck });
+    });
+    const results = await checkLinks(cands, { fetch: fetcher, now: nowFn });
+    if (!results.size) return { checked: 0, dead: 0 };
+    const db = readFull(dbFile);
+    db.products.forEach(function (p) { if (results.has(p.id)) p.linkCheck = results.get(p.id); });
+    db.opportunities.forEach(function (e) { if (results.has(e.id)) e.linkCheck = results.get(e.id); });
+    writeAtomic(dbFile, db);
+    return { checked: results.size, dead: Array.from(results.values()).filter(function (r) { return r.permanent; }).length };
+  }
+
   let refreshInFlight = null;
   /**
    * One refresh = product adapters + radar collectors, run together. Network first, then ONE
@@ -337,9 +362,11 @@ function createApp(options) {
     }
     const radar = radarResult ? radarApi.applyRadar(db, radarResult) : { ran: false, report: [] };
     writeAtomic(dbFile, db);
+    const linkReport = await verifyLinks(scope);
     return {
       ok: true,
       scope: scope,
+      linkCheck: linkReport,
       added: resolved.addedCount,
       merged: resolved.mergedCount,
       total: db.products.length,

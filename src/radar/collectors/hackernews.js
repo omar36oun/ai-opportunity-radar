@@ -65,7 +65,7 @@ function askSignal(meta, hit, nowIso) {
 
 const PHRASES = {
   stories: ['is there a tool', 'is there a service', 'is there an app', 'looking for a tool', 'looking for an alternative', 'what do you use for'],
-  comments: ['i wish there was', 'is there a tool that', 'i would pay for']
+  comments: ['i wish there was', 'is there a tool that']
 };
 
 module.exports = {
