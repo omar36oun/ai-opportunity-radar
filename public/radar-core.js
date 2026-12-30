@@ -31,7 +31,7 @@
     { id: "market-trend", icon: "topic-series", key: "cat.trend" }
   ];
 
-  var PAGE = 60;   // rows drawn at first; "show more" adds this many
+  var PAGE = 30;   // rows drawn at first; "show more" adds this many (a short, readable list first)
 
   var state = {
     category: "product",   // which tab is open
@@ -41,6 +41,7 @@
     details: {},           // id -> detail record fetched for the pane
     filter: {},            // category -> "evidence" | "corroborated" | "weak" | "all"
     query: "",
+    tier: "main",          // "main" = what the quality gate lets through, "review" = what it holds back
     sort: "honesty",
     minCoverage: 0,        // 0..1, hide items covered less than this
     focus: null,           // "new" | "upgraded" | "downgraded" | "suspicious" | "watched" | null (set by the strip)

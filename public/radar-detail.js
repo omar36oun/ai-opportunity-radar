@@ -53,6 +53,33 @@
 
   // ------------------------------------------------------------ top of the pane --
 
+  /** The four dates, kept apart. An unknown one says so; none is ever filled in. */
+  function datesHtml(item) {
+    var d = item.quality && item.quality.dates;
+    if (!d) return "";
+    var cell = function (label, iso, none) {
+      return "<div class=\"rx-fact\"><dt>" + esc(label) + "</dt><dd>" + (iso ? "<bdi class=\"ltr\">" + esc(R.day(iso)) + "</bdi> <span class=\"rx-muted\">" + esc(R.timeAgo(iso)) + "</span>" : "<span class=\"rx-unknown\">" + esc(none || t("details.unknown")) + "</span>") + "</dd></div>";
+    };
+    return "<dl class=\"rx-facts rx-dates\" aria-label=\"" + esc(t("pane.dates")) + "\">" +
+      cell(t("pane.published"), d.publishedAt) + cell(t("pane.firstSeen"), d.firstSeenAt) + cell(t("pane.lastSeen"), d.lastSeenAt) + cell(t("pane.lastChecked"), d.lastCheckedAt, t("pane.notChecked")) + "</dl>";
+  }
+
+  /** The button to the original page, and what the link really is. */
+  function openSourceHtml(item) {
+    var link = item.sourceLink;
+    var href = R.safeUrl((link && link.url) || item.url);
+    if (!href) return "<p class=\"rx-muted\">" + esc(t("pane.noLink")) + "</p>";
+    return "<div class=\"rx-opensrc\"><a class=\"btn-primary rx-opensrc-btn\" href=\"" + esc(href) + "\" target=\"_blank\" rel=\"noopener noreferrer\">" + R.icon("external", 16) + " <span>" + esc(t("pane.openSource")) + "</span></a>" +
+      "<span class=\"rx-muted ltr\">" + esc(R.hostOf(href)) + "</span>" +
+      (link && link.aggregator ? "<p class=\"rx-muted rx-opensrc-note\">" + esc(t("pane.viaAggregator", { name: link.aggregator })) + "</p>" : "") + "</div>";
+  }
+
+  function reviewBannerHtml(item) {
+    if (!item.quality || item.quality.tier !== "review") return "";
+    var reasons = (item.quality.reasons || []).map(function (c) { var k = "q." + c; var v = t(k); return "<li>" + esc(v === k ? c : v) + "</li>"; }).join("");
+    return "<div class=\"rx-flagbox rx-reviewbox\" role=\"note\">" + R.icon("warn", 20) + "<div><b>" + esc(t("review.title")) + "</b><span>" + esc(t("review.long")) + "</span><ul>" + reasons + "</ul></div></div>";
+  }
+
   function headerHtml(item) {
     var href = R.safeUrl(item.url);
     var first = item.raw && item.raw.firstSeen;
@@ -61,9 +88,8 @@
         "<div class=\"rx-ph-kind\">" + esc(R.kindLabel(item.kind)) + (item.src === "product" && item.raw && item.raw.sample ? " <span class=\"badge-personal\">" + esc(t("pane.sample")) + "</span>" : "") + "</div>" +
         "<h2 class=\"rx-ph-title\"><bdi dir=\"auto\" data-tr=\"block\">" + esc(item.title) + "</bdi></h2>" +
         (item.latin ? "<div class=\"rx-ph-latin ltr\">" + esc(item.latin) + "</div>" : "") +
-        "<div class=\"rx-ph-links\">" + (href ? "<a class=\"rx-ext ltr\" href=\"" + esc(href) + "\" target=\"_blank\" rel=\"noopener noreferrer\">" + esc(R.hostOf(href)) + R.icon("external", 14) + "</a>" : "") +
-          (first ? "<span class=\"rx-muted\">" + esc(t("pane.firstSeen")) + " <bdi class=\"ltr\">" + esc(R.day(first)) + "</bdi></span>" : "") + "</div>" +
-      "</div></header>";
+        openSourceHtml(item) +
+      "</div></header>" + datesHtml(item) + reviewBannerHtml(item);
   }
 
   /** Status, score, confidence and coverage side by side, each answering a different question. */

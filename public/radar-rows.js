@@ -61,7 +61,8 @@
       src: "radar", id: row.id, category: row.category, kind: row.kind, title: row.title || "", summary: row.summary || "", url: row.url || null,
       a: row.assessment || {}, flags: row.flags || {}, diff: row.diff || null, series: row.series || null,
       highlights: (row.highlights || []).map(function (h) { return { label: metricLabel(h.key, h.label), text: R.fmtNum(h.value) }; }),
-      sources: row.sources || [], user: row.user || { state: "none", note: "" }, seenIso: row.lastSeen || row.firstSeen || null, raw: row
+      sources: row.sources || [], user: row.user || { state: "none", note: "" }, seenIso: row.lastSeen || row.firstSeen || null, raw: row,
+      quality: row.quality || null, blurb: row.blurb || null, sourceLink: row.sourceLink || null, reasonFound: row.reasonFound || null
     };
   }
 
@@ -72,8 +73,34 @@
     return {
       src: "product", id: p.id, category: "product", kind: "product", title: p.titleAr || p.title || "", latin: p.titleAr ? (p.title || "") : "",
       summary: p.problem || "", url: null, a: p.assessment || {}, flags: p.flags || {}, diff: null, series: null, highlights: hl,
-      sources: p.sources || [], user: { state: "none", note: "" }, rating: p.rating || "none", seenIso: p.lastSeen || p.firstSeen || null, raw: p
+      sources: p.sources || [], user: { state: "none", note: "" }, rating: p.rating || "none", seenIso: p.lastSeen || p.firstSeen || null, raw: p,
+      quality: p.quality || null, blurb: p.blurb || null, sourceLink: p.sourceLink || null, reasonFound: null
     };
+  }
+
+  /** Which list an item belongs to: the main view unless the quality gate held it back. */
+  function tierOf(i) { return i.quality && i.quality.tier === "review" ? "review" : "main"; }
+
+  /** The item's own words about itself, if the source wrote any: never made up here. */
+  function blurbHtml(item) {
+    if (!item.blurb || !item.blurb.text) return "";
+    return "<div class=\"rx-blurb\" dir=\"auto\">" + esc(item.blurb.text) + "</div>";
+  }
+
+  /** Why the radar surfaced it, as one short line built from what was measured. */
+  function foundHtml(item) {
+    var r = item.reasonFound;
+    if (!r) return "";
+    var parts = [t(r.families > 1 ? "found.many" : "found.one", { n: r.families })];
+    (r.measured || []).forEach(function (m) { parts.push(esc(m)); });
+    return "<div class=\"rx-found\">" + R.icon("spark", 12) + " <span>" + parts.join(" · ") + "</span></div>";
+  }
+
+  /** In the review list, say why the item is there. */
+  function reviewHtml(item) {
+    if (tierOf(item) !== "review") return "";
+    var reasons = (item.quality.reasons || []).map(function (c) { var k = "q." + c; var v = t(k); return v === k ? c : v; });
+    return "<div class=\"rx-review\">" + R.icon("warn", 12) + " <span>" + esc(reasons.join(" · ")) + "</span></div>";
   }
 
   /** The score a row shows: the real one, else the partial one (flagged as partial), else nothing. */
@@ -138,6 +165,7 @@
       if (f.minCov > 0 && !(isNum(i.a.coverage) && i.a.coverage >= f.minCov)) return false;
       if (q && hay(i).indexOf(q) === -1) return false;
       if (f.focus && FOCUS[f.focus] && !FOCUS[f.focus](i)) return false;
+      if (f.tier && tierOf(i) !== f.tier) return false;
       return true;
     });
   }
@@ -242,6 +270,7 @@
       tileFor(item) +
       "<div class=\"rx-main\">" +
         "<div class=\"rx-title\" dir=\"auto\" data-tr=\"row\">" + esc(item.title) + "</div>" +
+        blurbHtml(item) + foundHtml(item) + reviewHtml(item) +
         "<div class=\"rx-meta\">" + statusChip(a) + badgesHtml(item) +
           "<span class=\"rx-kind\">" + esc(kindLabel(item.kind)) + "</span>" +
           (ago ? "<span class=\"rx-ago\">" + esc(ago) + "</span>" : "") + familiesHtml(a) + "</div>" +
@@ -270,5 +299,6 @@
   R.scoreHtml = scoreHtml;
   R.confHtml = confHtml;
   R.rowHtml = rowHtml;
+  R.tierOf = tierOf;
   R.tileFor = tileFor;
 })(typeof window !== "undefined" ? window : this);

@@ -110,6 +110,17 @@
   var SORTS = ["honesty", "strength", "suspicious", "changed", "newest"];
   var COVERAGES = [0, 0.25, 0.5, 0.75];
 
+  /** Main view / review list, with how many items each holds. */
+  function tierChips() {
+    var n = { main: 0, review: 0 };
+    S.allItems.forEach(function (i) { n[R.tierOf(i)]++; });
+    return ["main", "review"].map(function (k) {
+      var on = S.tier === k;
+      return "<button class=\"rx-chip rx-chip--tier" + (on ? " on" : "") + "\" data-act=\"tier\" data-tier=\"" + k + "\" aria-pressed=\"" + (on ? "true" : "false") + "\" title=\"" + esc(t("tier." + k + ".hint")) + "\">" +
+        esc(t("tier." + k)) + " <small class=\"ltr\">" + n[k] + "</small></button>";
+    }).join("");
+  }
+
   function renderToolbar() {
     var bar = R.el("rxToolbar");
     if (!bar) return;
@@ -137,6 +148,7 @@
         "<select class=\"input-box\" data-bind=\"sort\" aria-label=\"" + esc(t("sort.label")) + "\">" + sortOpts + "</select>" +
         "<select class=\"input-box\" data-bind=\"mincov\" aria-label=\"" + esc(t("cov.label")) + "\">" + covOpts + "</select>" +
         "<a class=\"btn-outline\" href=\"/api/v2/export?format=csv&category=" + encodeURIComponent(cat) + "\" download>⬇ CSV</a></div>" +
+      "<div class=\"rx-tiers\" role=\"group\" aria-label=\"" + esc(t("tier.label")) + "\">" + tierChips() + "</div>" +
       "<div class=\"rx-chips\" role=\"group\" aria-label=\"" + esc(t("filter.label")) + "\">" + chips + "</div>" +
       "<p class=\"rx-caveat\">" + esc(t("caveat.notVerdict")) + "</p>";
   }
@@ -146,7 +158,7 @@
   function compute() {
     var m = mode();
     if (m === "product") { S.visible = S.allItems; return; }
-    var f = { q: S.query, minCov: m === "saved" ? 0 : S.minCoverage, focus: S.focus, bucket: m === "saved" || S.focus ? null : bucketOf(S.category) };
+    var f = { q: S.query, minCov: m === "saved" ? 0 : S.minCoverage, focus: S.focus, bucket: m === "saved" || S.focus ? null : bucketOf(S.category), tier: m === "saved" ? null : S.tier };
     var list = R.filterItems(S.allItems, f);
     S.visible = m === "saved" ? list : R.sortItems(list, S.sort);
   }
@@ -394,6 +406,7 @@
   R.actions.back = function () { setMobileView("list"); };
   R.actions.more = function () { S.shown += R.PAGE; drawList(); };
   R.actions["strip-toggle"] = function () { S.stripOpen = !S.stripOpen; renderDelta(); };
+  R.actions.tier = function (n) { S.tier = n.getAttribute("data-tier") === "review" ? "review" : "main"; S.shown = R.PAGE; renderToolbar(); drawList(); ensureSelection(); };
   R.actions.bucket = function (n) { S.filter[S.category] = n.getAttribute("data-bucket"); S.focus = null; S.shown = R.PAGE; renderToolbar(); drawList(); renderDelta(); ensureSelection(); };
   R.actions.focus = function (n) {
     var f = n.getAttribute("data-focus");

@@ -488,3 +488,21 @@ html[dir="ltr"] .rx-icon-dir { transform: scaleX(-1); }
 .rx-nut-skel i:last-child { inline-size: 62%; }
 @keyframes rx-nut-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 @media (prefers-reduced-motion: reduce) { .rx-nut-dot, .rx-nut-skel i { animation: none; } }
+
+/* ---- Quality layer: the source's own words, why it was found, the review list and the original-source button ---- */
+.rx-blurb {
+  margin-block-start: 3px; color: var(--muted); font-size: 13px; line-height: 1.5;
+  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.rx-found { display: flex; align-items: center; gap: 5px; margin-block-start: 4px; color: var(--muted); font-size: 12px; }
+.rx-found svg { flex: 0 0 auto; }
+.rx-review { display: flex; align-items: flex-start; gap: 5px; margin-block-start: 4px; color: var(--ev-warn); font-size: 12px; line-height: 1.4; }
+.rx-review svg { flex: 0 0 auto; margin-block-start: 2px; }
+.rx-tiers { display: flex; flex-wrap: wrap; gap: 6px; margin-block-end: 6px; }
+.rx-chip--tier { font-weight: 600; }
+.rx-dates { margin-block: 10px 4px; }
+.rx-opensrc { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-block-start: 8px; }
+.rx-opensrc-btn { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.rx-opensrc-note { flex-basis: 100%; margin: 0; font-size: 12.5px; }
+.rx-reviewbox ul { margin: 6px 0 0; padding-inline-start: 18px; }
+.rx-reviewbox li { margin-block: 2px; }
