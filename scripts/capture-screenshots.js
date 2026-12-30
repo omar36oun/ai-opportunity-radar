@@ -59,6 +59,8 @@ const go = {
     ' var top = rows.filter(function (r) { return products.some(function (x) { return x.id === r.id; }); })[0];' +
     ' var p = top ? products.find(function (x) { return x.id === top.id; }) : products[0]; if (p) ' + call + '(p.id); })()',
   nav: (tab) => "setNav('" + tab + "')",
+  // Switches the list to the review list (items the quality gate kept out of the main view) and opens its first row.
+  reviewTier: "(function () { var b = document.querySelector('[data-act=\"tier\"][data-tier=\"review\"]'); if (b) b.click(); var rows = RadarUI.state.visible || []; if (rows[0]) RadarUI.select(rows[0].id); })()",
   // On a phone the app starts on the list; make sure the list is what the picture shows.
   listView: "document.getElementById('rx') && document.getElementById('rx').setAttribute('data-view', 'list')",
   // Scrolls the page so the first list row is near the top (the list sits below the header and the filters).
@@ -72,15 +74,18 @@ const go = {
 
 // name: file name without ".png"; lang: ar | en; theme: light | dark; steps: page code run in order.
 const SCENES = [
-  { name: 'products-en-light', lang: 'en', theme: 'light', device: DESKTOP, steps: [go.category('product'), "setMode('local')", go.row(0)] },
+  { name: 'products-en-light', lang: 'en', theme: 'light', device: DESKTOP, steps: [go.category('product'), "setMode('dropship')", go.row(0)] },
   { name: 'business-en-light', lang: 'en', theme: 'light', device: DESKTOP, steps: [go.category('business'), go.row(0)] },
   { name: 'trends-en-light', lang: 'en', theme: 'light', device: DESKTOP, steps: [go.category('market-trend'), go.chartRow(1)] },
+  // 2.1.0: the review list with the reason an item is held back, and a product with its four dates and the original-source button.
+  { name: 'review-list-en-dark', lang: 'en', theme: 'dark', device: DESKTOP, steps: [go.category('product'), go.reviewTier] },
+  { name: 'products-ar-light', lang: 'ar', theme: 'light', device: DESKTOP, steps: [go.category('product'), "setMode('dropship')", go.row(0)] },
   { name: 'ai-tech-ar-light', lang: 'ar', theme: 'light', device: DESKTOP, steps: [go.category('ai-tech'), go.chartRow(1)] },
   { name: 'ai-tech-ar-dark', lang: 'ar', theme: 'dark', device: DESKTOP, steps: [go.category('ai-tech'), go.chartRow(1)] },
   { name: 'ai-tech-en-dark', lang: 'en', theme: 'dark', device: DESKTOP, steps: [go.category('ai-tech'), go.chartRow(1)] },
   { name: 'business-ar-dark', lang: 'ar', theme: 'dark', device: DESKTOP, steps: [go.category('business'), go.row(0)] },
   { name: 'trends-ar-dark', lang: 'ar', theme: 'dark', device: DESKTOP, steps: [go.category('market-trend'), go.chartRow(1)] },
-  { name: 'products-ar-dark', lang: 'ar', theme: 'dark', device: DESKTOP, steps: [go.category('product'), "setMode('local')", go.row(0)] },
+  { name: 'products-ar-dark', lang: 'ar', theme: 'dark', device: DESKTOP, steps: [go.category('product'), "setMode('dropship')", go.row(0)] },
   { name: 'profit-calculator-ar-dark', lang: 'ar', theme: 'dark', device: DESKTOP, steps: [go.category('product'), go.product('openProfitSheet')] },
   { name: 'execution-pack-ar-dark', lang: 'ar', theme: 'dark', device: DESKTOP, steps: [go.category('product'), go.product('openExecSheet')] },
   { name: 'settings-ar-dark', lang: 'ar', theme: 'dark', device: DESKTOP, steps: [go.nav('settings')] },
@@ -91,7 +96,7 @@ const SCENES = [
   { name: 'nutshell-ai-en-light', lang: 'en', theme: 'light', device: DESKTOP, steps: [go.category('ai-tech'), go.rowWith('ai')] },
   { name: 'mobile-nutshell-en-light', lang: 'en', theme: 'light', device: PHONE, steps: [go.category('ai-tech'), go.rowWith('ai')] },
   { name: 'nutshell-excerpt-en-dark', lang: 'en', theme: 'dark', device: DESKTOP, steps: [go.category('ai-tech'), go.rowWith('excerpt')] },
-  { name: 'nutshell-insufficient-ar-light', lang: 'ar', theme: 'light', device: DESKTOP, steps: [go.category('ai-tech'), go.rowWith('insufficient')] }
+  { name: 'nutshell-insufficient-ar-light', lang: 'ar', theme: 'light', device: DESKTOP, steps: [go.category('product'), go.rowWith('insufficient')] }
 ];
 
 // ---------------------------------------------------------------------------------------------

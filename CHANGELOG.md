@@ -20,6 +20,7 @@ Triggered by a report that one dehumidifier headline sat on top for weeks, new r
 ### Changed
 - Google News searches ask for the last 14 days and keep up to 8 recent entries; Hacker News searches run in parallel with six more phrases; the first page of a list is 30 rows.
 - A repeated sighting now fills in a missing publication date and description (never overwrites a known one).
+- **"In a nutshell" no longer asks the model to explain a bare headline.** An item whose only content is its own headline now gets the honest "the source wrote too little" answer instead of a model restatement (found when the dehumidifier deal, a Google News headline, received a vague AI sentence). Items with a description of four or more words, or structured model facts, are unchanged.
 - Tests: 538 -> 571. Corrections to older tests (documented in the commits): collector counts, the Google News per-run limit (3 -> 8), the retry list gained "could not start", and the nutshell isolation rule now routes process control through a separate launcher module.
 
 ### Known limits

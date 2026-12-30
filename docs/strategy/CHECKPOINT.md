@@ -1,10 +1,10 @@
 # Progress checkpoint
 
-Last updated: **2026-12-25**. Read first when resuming.
+Last updated: **2026-12-30**. Read first when resuming.
 
 ## Status - read first
 
-**Nothing is in progress.** The owner's last requests (2026-12-25) are finished: the "In a nutshell" summaries, then the repository modernisation and release 2.0.0 (new README and screenshots, versioned documentation), on top of the calm neutral dark theme, the complete Arabic and English interface and the workspace redesign. Check `git log origin/main` to see whether this branch has been fast-forwarded into `main`.
+**Nothing is in progress.** The owner's last request (2026-12-30, discovery engine, quality and summaries) is finished and released as **2.1.0**; before it came the "In a nutshell" summaries and release 2.0.0 (2026-12-25).0.0 (new README and screenshots, versioned documentation), on top of the calm neutral dark theme, the complete Arabic and English interface and the workspace redesign. Check `git log origin/main` to see whether this branch has been fast-forwarded into `main`.
 
 | Item | State |
 | --- | --- |
@@ -21,9 +21,19 @@ Last updated: **2026-12-25**. Read first when resuming.
 | "In a nutshell" summaries (local Ollama, excerpt, "not enough information"; cache; Arabic gate; grounding check) | Done: 189 tests, mutation spot-checks, run live with `llama3.2` (English good; Arabic from that model is garbled, so it is gated) |
 | Release 2.0.0: README rewrite, new screenshots, social card, CHANGELOG, versioned docs | Done, see the `v2.0.0` tag and GitHub release |
 | One-click `Start-Radar.bat`, refresh on start | Done |
+| 2.1.0: quality gate (main view / review list), four separate dates, direct-link feeds, link check after refresh, local model started on demand, real "Try again" | Done, 571 tests, see the section below and [../../CHANGELOG.md](../../CHANGELOG.md) |
 | Documentation and screenshots | Done (README, DESIGN, ARCHITECTURE, FEATURES, DEVELOPMENT, HANDOVER, DATA_SOURCES, CHANGELOG) |
 
-### How the last request was verified (2026-12-25)
+### 2.1.0 in short (2026-12-30)
+
+- **Why the dehumidifier deal stayed on top:** undated items and "seen again" sightings looked fresh; the product side asked only 4 Google News searches (3 items each, redirect links, no date window). Fixed by `src/quality/index.js` (tiers main/review with reason codes), a date back-fill that never overwrites, `when:14d` searches and 5 direct-link product feeds.
+- **Why the model said "not running":** Ollama was installed but nobody started it. `src/local-model/launcher.js` starts it on demand (one model, one request at a time, 10 min keep-alive, stopped after 15 min idle or when the server exits; only the process the radar started is ever stopped). "Try again" sends `retry=1` and really probes and starts.
+- **New sources:** TechCrunch, The Verge, Ars Technica, Hugging Face blog and papers, dev.to, Geektime and Globes (Hebrew, Israel), plus Gadget Flow, Yanko Design, Engadget, Gizmodo, WIRED for products. All `commercialUse: unverified`.
+- **Link check:** at most 25 links per refresh, rechecked after 3 days; Google News redirects are skipped and labelled honestly.
+- Open items: Israeli deal sources (Calcalist 403, Reddit 403, Hebrew Google News 429); Google News links stay redirects; Arabic summaries still need an Arabic-capable model (qwen2.5:3b, about 1.9 GB, not downloaded without the owner's approval).
+- Screenshots: live data from 2026-12-30 plus synthetic history (see README, "About the pictures").
+
+### How the 2.0.0 request was verified (2026-12-25)
 
 - `npm test`: 538 of 538 pass (Node 22.23.4; 349 before the summaries plus 189 new). `npm run lint`: 105 files, 0 syntax errors. gitleaks: no leaks in the history or in the working tree. **Node 20 was not run locally** (only Node 22 is installed); the CI matrix is the Node 20 check.
 - Browser audit (headless Edge) of every screen and popup in both languages: AI & Tech, Business, Trends, Products (local and global), Saved, Settings, the refresh panel, the filters, profit and sales-pack sheets. Text, hover texts, accessible names, placeholders, the tab title and the document direction were read. Four combinations (desktop 1440×900 and phone 390×844, each light and dark): **zero leaks**, no page errors. What the audit skips on purpose is content from the sources, repository names and identifiers.

@@ -14,7 +14,7 @@
 
 ## Screenshots
 
-> **About the pictures.** Every picture is a capture of the running application (`scripts/capture-screenshots.js`); none is mocked up or generated. They show **live data collected from the ten sources on 2026-12-25**, plus **synthetic history** (invented earlier readings and a "yesterday" baseline, added with `scripts/seed-demo-history.js`) that exists only so the growth charts and the "what's new" strip have something to draw. On a first run most charts show a dashed "not enough history" box instead, and the strip stays quiet. The "In a nutshell" texts were written by a small local model (`llama3.2`, 3B) on a CPU-only laptop. That model cannot write Arabic reliably, so Arabic pages show its English summary and say so. Product prices are default assumptions, not quotes.
+> **About the pictures.** Every picture is a capture of the running application (`scripts/capture-screenshots.js`); none is mocked up or generated. They show **live data collected from the 18 radar sources and the product feeds on 2026-12-30**, plus **synthetic history** (invented earlier readings and a "yesterday" baseline, added with `scripts/seed-demo-history.js`) that exists only so the growth charts and the "what's new" strip have something to draw. On a first run most charts show a dashed "not enough history" box instead, and the strip stays quiet. The "In a nutshell" texts were written by a small local model (`llama3.2`, 3B) on a CPU-only laptop. That model cannot write Arabic reliably, so Arabic pages show its English summary and say so. Product prices are default assumptions, not quotes.
 
 | Products (English, light) | AI & Tech (English, dark) |
 | --- | --- |
@@ -35,7 +35,11 @@
 </p>
 
 <details>
-<summary><b>More: the three states of "In a nutshell", the Arabic page, and the product tools</b></summary>
+<summary><b>More: the main view and review list, the three states of "In a nutshell", the Arabic page, and the product tools</b></summary>
+
+| Review list: items held back, with the reason (English, dark) | Products in Arabic, light, with the four dates and "Open original source" |
+| --- | --- |
+| <img src="screenshots/review-list-en-dark.png" alt="Review list: a stale, undated product deal held back with its reasons" width="460"> | <img src="screenshots/products-ar-light.png" alt="Products tab in Arabic, light theme, with dates and the original-source button" width="460"> |
 
 | No model installed: the source's own words | Too little to say: stated openly |
 | --- | --- |

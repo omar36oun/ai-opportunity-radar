@@ -1,6 +1,6 @@
 {
   "name": "ai-opportunity-radar",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Local-first radar for products, AI and developer tools, business problems and trends: public signals scored on the evidence behind them, with what is unknown shown openly. Arabic and English.",
   "main": "server.js",
   "private": true,
