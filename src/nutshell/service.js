@@ -23,7 +23,7 @@
  */
 const crypto = require('crypto');
 const { packetOfEntity, packetOfProduct, withIntro, excerptOf, basisOf } = require('./content');
-const { PROMPT_VERSION, buildMessages, validateOutput, groundingOf } = require('./prompt');
+const { PROMPT_VERSION, buildMessages, buildTranslation, buildBackTranslation, roundTripOk, validateOutput, groundingOf } = require('./prompt');
 const { topicOf } = require('./intro');
 
 const MAX_QUEUE = 4;   // one summary is written at a time (a laptop CPU); a few more may wait, the rest get the excerpt
@@ -33,7 +33,7 @@ const MAX_QUEUE = 4;   // one summary is written at a time (a laptop CPU); a few
  * nothing to show). The screen has a text for each in both languages; test/nutshell-ui.test.js holds the two lists together.
  */
 const REASONS = Object.freeze({
-  model: Object.freeze(['disabled', 'ollama-unreachable', 'ollama-not-installed', 'ollama-start-failed', 'no-model-installed', 'recent-failure', 'model-timeout', 'model-error', 'invalid-output', 'model-declined', 'busy', 'short-source', 'model-no-arabic', 'source-arabic']),
+  model: Object.freeze(['disabled', 'ollama-unreachable', 'ollama-not-installed', 'ollama-start-failed', 'no-model-installed', 'recent-failure', 'model-timeout', 'model-error', 'invalid-output', 'model-declined', 'busy', 'short-source', 'source-language', 'model-no-arabic', 'source-arabic']),
   insufficient: Object.freeze(['title-only', 'no-description', 'intro-unavailable', 'headline-only', 'facts-only'])
 });
 
@@ -117,6 +117,11 @@ function createService(deps) {
   async function generate(key, packet, lang, model, signal) {
     if (signal && signal.aborted) return { aborted: true };   // everyone who wanted this left while it waited in line
     const messages = buildMessages(packet, lang, crypto.randomBytes(8).toString('hex'));
+    return runModel(key, messages, lang, model, groundingOf(packet), signal);
+  }
+
+  /** Send prepared messages, check the answer against `source`, remember the outcome. Never throws. */
+  async function runModel(key, messages, lang, model, source, signal, verify) {
     let raw;
     try {
       raw = await deps.ollama.chat(messages, { model: model, signal: signal });
@@ -125,8 +130,17 @@ function createService(deps) {
       if (code === 'aborted') return { aborted: true };
       return { ok: false, modelReason: CHAT_REASONS[code] || 'model-error' };
     }
-    const checked = validateOutput(raw, lang, groundingOf(packet));
+    const checked = validateOutput(raw, lang, source);
     const at = new Date(now()).toISOString();
+    if (checked.ok && verify) {
+      // An extra check that needs the model again (the Arabic round trip). false = the text cannot be trusted.
+      const verdict = await verify(checked.text);
+      if (verdict === 'aborted') return { aborted: true };
+      if (verdict !== true) {
+        deps.cache.set(key, { failed: 'invalid-output', model: model, at: at });
+        return { ok: false, modelReason: 'invalid-output' };
+      }
+    }
     if (checked.ok) {
       deps.cache.set(key, { text: checked.text, model: model, at: at });
       return { ok: true, text: checked.text, model: model, at: at };
@@ -136,6 +150,36 @@ function createService(deps) {
     const modelReason = checked.reason === 'declined' ? 'model-declined' : 'invalid-output';
     deps.cache.set(key, { failed: modelReason, model: model, at: at });
     return { ok: false, modelReason: modelReason };
+  }
+
+  /**
+   * Arabic for an English source: write the English summary first (all the usual checks), then translate THAT text.
+   * The Arabic is checked against the English (numbers, names), so the translation cannot add facts. When the
+   * translation fails, the English summary is handed back so the reader still gets something true.
+   */
+  async function generateArabic(arKey, enKey, packet, model, signal) {
+    let en = deps.cache.get(enKey);
+    if (en && typeof en.failed === 'string') return { ok: false, modelReason: en.failed };
+    if (!(en && typeof en.text === 'string')) {
+      const r = await generate(enKey, packet, 'en', model, signal);
+      if (!r.ok) return r;
+      en = r;
+    }
+    const messages = buildTranslation(en.text, crypto.randomBytes(8).toString('hex'));
+    // Round trip: translate the Arabic back to English and compare with the English summary. A small model that
+    // cannot really write Arabic produces fluent-looking nonsense that every surface check accepts; this exposes it.
+    const verify = async function (arabic) {
+      try {
+        const back = await deps.ollama.chat(buildBackTranslation(arabic, crypto.randomBytes(8).toString('hex')), { model: model, signal: signal });
+        const b = validateOutput(back, 'en', null);
+        return b.ok && roundTripOk(b.text, en.text);
+      } catch (err) {
+        return err && err.code === 'aborted' ? 'aborted' : false;
+      }
+    };
+    const out = await runModel(arKey, messages, 'ar', model, en.text, signal, verify);
+    if (!out.ok && !out.aborted) out.en = { text: en.text, model: en.model, at: en.at };
+    return out;
   }
 
   /**
@@ -192,10 +236,17 @@ function createService(deps) {
     const hit = deps.cache.get(keyFor(lang));
     if (hit && typeof hit.text === 'string') return aiAnswer(lang, hit, { cached: true });
     // "Try again" ignores a remembered failure: the model may be running now.
-    if (hit && typeof hit.failed === 'string' && !req.retry) return fallback(hit.failed);
+    if (hit && typeof hit.failed === 'string' && !req.retry) {
+      // A failed Arabic translation: the reader still gets the English summary that was written first.
+      const en = lang === 'ar' ? deps.cache.get(keyFor('en')) : null;
+      if (en && typeof en.text === 'string') return aiAnswer('en', en, { cached: true, modelReason: 'model-no-arabic' });
+      return fallback(hit.failed);
+    }
 
     // 3. Too short to be worth a model run (a name and a word or two): the source's own words are the answer.
     if (!packet.aiWorthy) return fallback('short-source');
+    // A source in a script the model is not checked for (Hebrew, for example): its own words are shown, never a summary.
+    if (excerpt && excerpt.textScript === 'other') return fallback('source-language');
 
     // 4. Can a model be used at all?
     let probe;
@@ -235,11 +286,15 @@ function createService(deps) {
     if (req.quick) return excerpt ? excerptAnswer(null, 'wait-for-ai') : insufficientAnswer(null, null, 'wait-for-ai');
 
     // 7. Ask the model (one run per summary, one at a time), then show what came back or fall back honestly.
+    const viaEnglish = writeLang === 'ar' && !sourceArabic;
     const outcome = await share(key, req.signal, function (signal) {
-      return queue.run(function () { return generate(key, packet, writeLang, model, signal); }, signal);
+      return queue.run(function () {
+        return viaEnglish ? generateArabic(key, keyFor('en'), packet, model, signal) : generate(key, packet, writeLang, model, signal);
+      }, signal);
     });
     if (outcome.aborted) return { aborted: true };
     if (outcome.ok) return aiAnswer(writeLang, outcome, { modelReason: note });
+    if (viaEnglish && outcome.en) return aiAnswer('en', outcome.en, { modelReason: 'model-no-arabic' });
     return fallback(outcome.modelReason);
   }
 

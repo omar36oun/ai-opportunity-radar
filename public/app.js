@@ -744,8 +744,8 @@ function closeSheet() {
 }
 
 function runScan() {
-  // With the radar loaded, one click refreshes products AND every radar source (radar-core.js).
-  if (window.RadarUI) { RadarUI.refreshAll(); return; }
+  // With the radar loaded, one click refreshes products AND every radar source (radar-core.js). A click is a request for fresh data, so it skips the short result cache (the per-minute request budgets still protect the sources).
+  if (window.RadarUI) { RadarUI.refreshAll(true); return; }
   var btn = document.getElementById("scanBtn");
   var st = document.getElementById("scanStatusText");
   btn.disabled = true;

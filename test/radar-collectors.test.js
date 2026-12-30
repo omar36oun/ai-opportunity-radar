@@ -67,7 +67,7 @@ function makeFetch(overrides) {
     // The feed sources (see test/feed-collectors.test.js for what they return): empty here, so these tests stay about the older ones.
     [/huggingface\.co\/api\/daily_papers/, []],
     [/dev\.to\/api/, []],
-    [/techcrunch\.com\/feed|theverge\.com\/rss|arstechnica\.com\/feed|huggingface\.co\/blog\/feed|geektime\.co\.il\/feed|globes\.co\.il/, '<rss version="2.0"><channel></channel></rss>']
+    [/techcrunch\.com\/feed|theverge\.com\/rss|arstechnica\.com\/feed|huggingface\.co\/blog\/feed|geektime\.co\.il\/feed|techtime\.news\/feed|globes\.co\.il/, '<rss version="2.0"><channel></channel></rss>']
   ];
   async function fetch(url, opts) {
     calls.push({ url: String(url), headers: (opts && opts.headers) || {} });

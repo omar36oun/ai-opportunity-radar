@@ -27,18 +27,28 @@ const FRESH_DAYS = Object.freeze({ product: 21, 'ai-tech': 60, business: 120, 'm
 
 /** Review reasons, in the order they are reported. The screen translates each code. */
 const REASONS = Object.freeze([
-  'sample-data', 'irrelevant', 'dead-link', 'not-a-product', 'evergreen', 'outdated-year', 'stale', 'undated-old', 'thin', 'comment-only', 'duplicate'
+  'sample-data', 'irrelevant', 'dead-link', 'not-a-product', 'how-to', 'news', 'ad', 'evergreen', 'outdated-year', 'stale', 'undated-old', 'thin', 'comment-only', 'duplicate'
 ]);
 
 const EVERGREEN = [
   /\b(?:best|top)\b[^.]{0,60}\b(?:of|in|for)\s+20\d\d\b/i,
   /^\s*(?:the\s+)?\d{1,3}\+?\s+(?:best|top|viral|hottest|trending|amazing|useful|gadgets?|gifts?|products?|ideas?|finds)\b/i,
   /\b(?:guide|ideas to sell|how to find|how to choose|buying guide)\b/i,
+  /\b(?:best|top)\b[^.]{0,80}\(20\d\d\)/i,
   /\b(?:gift ideas|gift guide|wishlist)\b/i,
+  // Comparison articles ("X vs. Y", "A and B, compared") are guides, not one product on offer.
+  /\s(?:vs\.?|versus)\s/i,
+  /\bcompared\b/i,
   // "I found 61 gifts", "I tested 105 products", "23 shockingly cool FSA-eligible gifts": personal lists, not one product.
   /^\s*I\s+(?:found|tested|tried|reviewed|ranked)\s+\d+/i,
   /\b\d{1,3}\+?\s+(?:[\w/'’-]+\s+){0,4}(?:gifts?|ideas)\b/i
 ];
+
+// Troubleshooting and how-to articles, news about a company or a safety problem, and promotional posts: none of them is
+// a product someone could sell. Product category only (the same words can be a real need in the business category).
+const HOW_TO = [/^\s*(?:how|why|what|when|should|can|could|do|does|is|are)\b/i, /\b(?:how to|won'?t (?:open|start|work)|not working|troubleshoot\w*|step[- ]by[- ]step)\b/i];
+const NEWS = [/\b(?:lawsuit|sues?|sued|backlash|recall(?:s|ed)?|investigat\w+|probe[sd]?|fined|banned|layoffs?|acquires?|acquisition|antitrust|privacy|fingerprint\w*|breach|hack(?:ed|ers?)?|FDA|FTC)\b/i];
+const AD = [/\b(?:sponsored|advertis\w*|partner content|paid (?:post|partnership)|promoted)\b/i];
 
 function ms(v) {
   const t = typeof v === 'number' ? v : Date.parse(v);
@@ -107,6 +117,9 @@ function assess(item, o) {
 
   if (category === 'product') {
     if (isSearchPage(item.canonicalUrl || item.url)) add('not-a-product');
+    if (HOW_TO.some((re) => re.test(title))) add('how-to');
+    if (NEWS.some((re) => re.test(title))) add('news');
+    if (AD.some((re) => re.test(title))) add('ad');
     if (EVERGREEN.some((re) => re.test(title))) add('evergreen');
     const years = (title.match(/\b(20\d\d)\b/g) || []).map(Number);
     const thisYear = new Date(now).getUTCFullYear();

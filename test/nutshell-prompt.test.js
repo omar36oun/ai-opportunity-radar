@@ -201,3 +201,36 @@ test('the checks never let an answer through that is longer than the limit', () 
   assert.ok(out.text.length <= 460);
   assert.equal(out.text.split('. ').length <= 3, true);
 });
+
+test('a number, price or year that the source never gave makes the answer invalid', () => {
+  const source = 'Description: Wi-Fi valve that waters pots on a schedule set in a phone app. Costs 25 dollars.';
+  assert.equal(validateOutput('A Wi-Fi valve that waters pots on a schedule and costs 25 dollars.', 'en', source).ok, true);
+  const r = validateOutput('A Wi-Fi valve that waters up to 40 pots on a schedule.', 'en', source);
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'unsupported-number');
+  // Arabic-Indic digits count as the same numbers, and thousands separators are ignored.
+  assert.equal(validateOutput('صمام يسقي النباتات ويكلف ٢٥ دولاراً حسب جدول زمني.', 'ar', source).ok, true);
+  assert.equal(validateOutput('A valve for 1,200 pots on a schedule.', 'en', 'Valve for 1200 pots on a schedule.').ok, true);
+});
+
+test('the prompt tells the model to report price, limits and stage only when the source gives them, and not to merge a list into one product', () => {
+  const { systemMessage } = require('../src/nutshell/prompt');
+  const s = systemMessage('en');
+  assert.match(s, /what it costs/);
+  assert.match(s, /never merge them into one product/i);
+  assert.match(s, /Never fill a gap with a guess/);
+});
+
+test('an Arabic answer may contain only Latin names that the source wrote as names, never a plain English word or a fused token', () => {
+  const { latinNamesOk, buildTranslation } = require('../src/nutshell/prompt');
+  const src = 'An open-source alternative to OpenAI Skydive that runs offline with Ollama and Whisper, using agents.';
+  assert.equal(latinNamesOk('بديل مفتوح المصدر لـ OpenAI يعمل دون اتصال مع Ollama', src), true);
+  assert.equal(latinNamesOk('برنامج ي replicate خدمة OpenAI', src), false, 'a lowercase English word in an Arabic sentence');
+  assert.equal(latinNamesOk('نظام خاص ل_agent يتفاعل', src), false, 'underscore-fused token');
+  assert.equal(latinNamesOk('يعمل مع Gemini', src), false, 'a name the source never gave');
+  const r = validateOutput('برنامج ي replicate خدمة OpenAI للتحكم بالشاشة عن طريق الصوت.', 'ar', src);
+  assert.equal(r.ok, false);
+  const t = buildTranslation('A small valve that waters plants.', 'abc123');
+  assert.match(t.user, /<<<BEGIN abc123>>>/);
+  assert.match(t.system, /add nothing/);
+});

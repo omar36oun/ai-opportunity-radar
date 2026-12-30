@@ -346,7 +346,7 @@ function createApp(options) {
   async function refresh(o) {
     const scope = o && ['products', 'radar'].includes(o.scope) ? o.scope : 'all';
     const [adapterResult, radarResult] = await Promise.all([
-      scope === 'radar' ? { signals: [], adapterReport: [] } : runAdapters(),
+      scope === 'radar' ? { signals: [], adapterReport: [] } : runAdapters(undefined, { force: Boolean(o && o.force) }),
       scope === 'products' ? null : radarApi.collect(Boolean(o && o.force))
     ]);
     const db = loadDb();

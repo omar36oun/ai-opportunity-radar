@@ -47,6 +47,8 @@ test('a date that only says when the radar asked is not a publication date', () 
 
 test('evergreen listicles, outdated years and shop search pages are review items, not products', () => {
   assert.ok(run(product({ title: '27 Viral TikTok Finds That Make Great Gift Ideas' })).reasons.includes('evergreen'));
+  assert.ok(run(product({ title: 'Best Vacuum for Pet Hair (2026): Cordless, Handheld, Robot' })).reasons.includes('evergreen'));
+  assert.ok(!run(product({ title: 'Klipsch The Sevens II Review (2026): The Goldilocks of Home Speakers' })).reasons.includes('evergreen'), 'a review of one product is not a list');
   assert.ok(run(product({ title: 'I Found 61 Gifts for Brothers That Still Arrive on Time' })).reasons.includes('evergreen'));
   assert.ok(run(product({ title: 'Use it or lose it: 23 shockingly cool FSA/HSA-eligible gifts to buy' })).reasons.includes('evergreen'));
   assert.ok(!run(product({ title: 'Dehumidifier drops from 150 to 115 euros with a code' })).reasons.includes('evergreen'));
@@ -105,4 +107,18 @@ test('duplicates: same link or the same headline words point at the first sighti
 
 test('a duplicate goes to review with its reason', () => {
   assert.ok(run(product(), { duplicateOf: 'other' }).reasons.includes('duplicate'));
+});
+
+test('how-to articles, company news, comparisons and promotions are review items; real product deals and launches are not caught', () => {
+  const reasons = (title) => run(product({ title })).reasons;
+  assert.ok(reasons("Why your GoPro Webcam app won't open and how to fix it").includes('how-to'));
+  assert.ok(reasons('Should you back up your security camera to an external drive?').includes('how-to'));
+  assert.ok(reasons('Anthropic removes device fingerprinting code from Claude apps following public backlash').includes('news'));
+  assert.ok(reasons('A Vacuum Company Made These Popular LED Face Masks. Now the FDA Is Looking Into Burns').includes('news'));
+  assert.ok(reasons('Chromebook vs. PC Laptop: Chrome OS, Windows, and Googlebooks').includes('evergreen'));
+  assert.ok(reasons('Sponsored: the pillow everyone is talking about').includes('ad'));
+  ['Dehumidifier drops from €150 to €115 with code', 'bHaptics TactSuit Pro Haptic Vest', 'Beanbag Book Stand Holds Pages Open Without Using Your Hands', 'Birdfy Cam Curator Birdwatching Camera'].forEach((t) => {
+    const r = reasons(t);
+    ['how-to', 'news', 'ad', 'evergreen'].forEach((x) => assert.ok(!r.includes(x), t + ' must not be flagged ' + x));
+  });
 });

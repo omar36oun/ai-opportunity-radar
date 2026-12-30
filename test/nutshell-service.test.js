@@ -137,8 +137,13 @@ test('an unknown id is reported as not found, and no model is asked', async func
 test('the model is given only the source text, in the requested language, with the rules in the system message', async function () {
   const s = setup(repo());
   await ask(s, 'opp-aaaaaaaaaaaa', 'ar');
+  // Arabic for an English source is written in two steps: the English summary from the source, then its translation.
+  assert.equal(s.ollama.calls.length, 2);
+  assert.match(s.ollama.calls[1].messages.user, /Now write only the translation, in Arabic/);
+  assert.match(s.ollama.calls[1].messages.user, new RegExp(EN_OK.slice(0, 30)), 'the translation step sees only the vetted English summary');
+  assert.ok(!/folds laundry automatically/.test(s.ollama.calls[1].messages.user.replace(EN_OK, '')), 'not the raw source');
   const m = s.ollama.calls[0].messages;
-  assert.match(m.user, /Now write the answer in Arabic/);
+  assert.match(m.user, /Now write the answer in English/);
   assert.match(m.user, /folds laundry automatically/);
   assert.ok(m.user.indexOf('<<<BEGIN ') !== -1 && m.user.indexOf('<<<END ') !== -1);
   assert.ok(!/score|confidence|assessment|verified|note/i.test(dataRegion(m.user)), 'nothing but source text is inside the data region');
@@ -155,19 +160,23 @@ test('each language has its own summary: switching asks again once, then both ar
   assert.equal(ar.text, AR_OK);
   assert.equal(ar.textScript, 'ar');
   assert.equal(en.textScript, 'latin');
-  assert.equal(s.ollama.calls.length, 2);
+  assert.equal(s.ollama.calls.length, 3);
   const again = [await ask(s, 'opp-aaaaaaaaaaaa', 'en'), await ask(s, 'opp-aaaaaaaaaaaa', 'ar')];
   assert.deepEqual(again.map(function (x) { return x.cached; }), [true, true]);
-  assert.equal(s.ollama.calls.length, 2, 'switching back and forth costs nothing');
+  assert.equal(s.ollama.calls.length, 3, 'switching back and forth costs nothing');
   assert.equal(again[1].text, AR_OK, 'the Arabic summary is never served for the English page, or the other way round');
 });
 
-test('an answer in the wrong language is refused, not shown', async function () {
+test('a translation that comes back in the wrong language is refused: the reader gets the labelled English summary, never bad Arabic', async function () {
   const s = setup(repo(), { answer: EN_OK });   // the model ignores the request for Arabic
   const r = await ask(s, 'opp-aaaaaaaaaaaa', 'ar');
-  assert.equal(r.mode, 'excerpt');
-  assert.equal(r.modelReason, 'invalid-output');
-  assert.notEqual(r.text, EN_OK);
+  assert.equal(r.mode, 'ai');
+  assert.equal(r.text, EN_OK);
+  assert.equal(r.textScript, 'latin');
+  assert.equal(r.modelReason, 'model-no-arabic');
+  const again = await ask(s, 'opp-aaaaaaaaaaaa', 'ar');
+  assert.equal(again.text, EN_OK);
+  assert.equal(s.ollama.calls.length, 2, 'the failed translation is remembered: no third run');
 });
 
 test('when the source changes its description, the old summary is not reused', async function () {
@@ -570,17 +579,18 @@ test('a quick Arabic request, with a model that writes English only, still shows
 test('an Arabic-capable model writes the Arabic summary, the default model the English one', async function () {
   const s = setup(repo(), {
     probe: { ok: true, model: 'small:3b', arabicModel: 'qwen2.5:3b' },
-    answer: function (messages) { return /Write the answer in Arabic/.test(messages.system) ? AR_OK : EN_OK; }
+    answer: function (messages) { return /into clear Modern Standard Arabic/.test(messages.system) ? AR_OK : EN_OK; }
   });
   const ar = await ask(s, 'opp-aaaaaaaaaaaa', 'ar');
   assert.equal(ar.text, AR_OK);
   assert.equal(ar.textScript, 'ar');
   assert.equal(ar.model, 'qwen2.5:3b');
   assert.equal(ar.modelReason, null);
+  // The English summary was written first (as step one of the Arabic one) and is reused for the English screen.
   const en = await ask(s, 'opp-aaaaaaaaaaaa', 'en');
   assert.equal(en.text, EN_OK);
-  assert.equal(en.model, 'small:3b');
-  assert.deepEqual(s.ollama.calls.map(function (c) { return c.model; }), ['qwen2.5:3b', 'small:3b']);
+  assert.equal(en.cached, true);
+  assert.deepEqual(s.ollama.calls.map(function (c) { return c.model; }), ['qwen2.5:3b', 'qwen2.5:3b', 'qwen2.5:3b']);
 });
 
 test('a source written in Arabic is never given to a model that cannot read Arabic: its own words are shown, on either screen', async function () {
@@ -641,4 +651,53 @@ test('an already-cancelled request does no work', async function () {
   assert.deepEqual(r, { aborted: true });
   assert.equal(s.ollama.calls.length, 0);
   assert.equal(lookups, 0, 'the item was not even looked up');
+});
+
+test('round trip: Arabic that does not translate back to the English summary is never shown (the reader gets the English summary)', async function () {
+  const s = setup(repo(), {
+    probe: { ok: true, model: 'qwen2.5:3b', arabicModel: 'qwen2.5:3b' },
+    answer: function (messages) {
+      if (/into clear Modern Standard Arabic/.test(messages.system)) return AR_OK;                       // step 2: fluent-looking Arabic
+      if (/Arabic text into plain English/.test(messages.system)) return 'Outlets for a way of dribbling dribbling of fast drawing.';   // the back translation exposes nonsense
+      return EN_OK;
+    }
+  });
+  const r = await ask(s, 'opp-aaaaaaaaaaaa', 'ar');
+  assert.equal(r.mode, 'ai');
+  assert.equal(r.text, EN_OK, 'the English summary, not the doubtful Arabic');
+  assert.equal(r.modelReason, 'model-no-arabic');
+  assert.equal(s.ollama.calls.length, 3);
+  await ask(s, 'opp-aaaaaaaaaaaa', 'ar');
+  assert.equal(s.ollama.calls.length, 3, 'the rejection is remembered');
+});
+
+test('round trip: Arabic that translates back to the same meaning is shown', async function () {
+  const s = setup(repo(), {
+    probe: { ok: true, model: 'qwen2.5:3b', arabicModel: 'qwen2.5:3b' },
+    answer: function (messages) {
+      if (/into clear Modern Standard Arabic/.test(messages.system)) return AR_OK;
+      if (/Arabic text into plain English/.test(messages.system)) return 'A program that controls a robot arm to fold clothes automatically, so a person does not have to do this task by hand.';
+      return EN_OK;
+    }
+  });
+  const r = await ask(s, 'opp-aaaaaaaaaaaa', 'ar');
+  assert.equal(r.text, AR_OK);
+  assert.equal(r.textScript, 'ar');
+});
+
+test('roundTripOk compares meaningful words only and leaves very short texts alone', () => {
+  const { roundTripOk } = require('../src/nutshell/prompt');
+  assert.equal(roundTripOk('A tool that folds laundry', 'Folds laundry automatically'), true);
+  assert.equal(roundTripOk('Outlets for a drawing way', 'A controller for a robot arm that folds laundry automatically'), false);
+  assert.equal(roundTripOk('anything', 'Short text'), true);
+});
+
+test('a source written in Hebrew is shown as the source wrote it: the model is not asked to summarise a language it is not checked for', async function () {
+  const he = repo({ signals: [Object.assign({}, repo().signals[0], { text: 'כלי בקוד פתוח לשליטה בזרוע רובוט שמקפלת כביסה אוטומטית, ועובד עם מנועים קטנים שנפוצים בקרב חובבים.' })] });
+  const s = setup(he);
+  const r = await ask(s, 'opp-aaaaaaaaaaaa', 'en');
+  assert.equal(r.mode, 'excerpt');
+  assert.equal(r.modelReason, 'source-language');
+  assert.match(r.text, /כלי בקוד פתוח/);
+  assert.equal(s.ollama.calls.length, 0);
 });

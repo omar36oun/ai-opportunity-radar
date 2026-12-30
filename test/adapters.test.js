@@ -64,6 +64,16 @@ test('adapter results are cached briefly to avoid hammering sources', async () =
   assert.strictEqual(second.adapterReport[0].status, 'cached');
 });
 
+test('a forced run (the Update all button) bypasses the short cache and fetches again', async () => {
+  resetAdapterCache();
+  let calls = 0;
+  const adapters = [{ name: 'counted-forced', run: async () => { calls++; return [{ title: 'Fresh signal title', source: 'c' }]; } }];
+  await runAllAdaptersIsolated(adapters);
+  const forced = await runAllAdaptersIsolated(adapters, { force: true });
+  assert.strictEqual(calls, 2, 'the source is asked again');
+  assert.strictEqual(forced.adapterReport[0].status, 'ok');
+});
+
 test('the built-in adapter list is non-empty and honestly named', () => {
   const names = listAdapterNames();
   assert.ok(names.length >= 7);

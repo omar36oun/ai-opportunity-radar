@@ -36,7 +36,7 @@ const GENERIC_TAGS = new Set(['launch', 'show-hn', 'ask-hn', 'wikipedia', 'en', 
  *   facts  structured attributes worth passing on, with the label the model sees
  * A kind that is not listed is read the safe way: its title is a headline and its text is ignored.
  */
-const RULES = Object.freeze({
+const RULES = ({
   'github/repo': { title: 'name', text: 'description' },
   'github/pain-point': { title: 'request', text: null, facts: { repo: 'Project' } },
   'hacker-news/story': { title: 'headline', text: 'post' },
@@ -49,6 +49,11 @@ const RULES = Object.freeze({
   'stackexchange/pain-point': { title: 'question', text: null, facts: { site: 'Asked on' } },
   'wikipedia/topic-series': { title: 'name', text: null }
 });
+// Publisher feeds (radar pipeline): the headline is the title and the feed's own short description is the text.
+const FEED_RULE = Object.freeze({ title: 'headline', text: 'description' });
+['techcrunch', 'theverge', 'arstechnica', 'huggingface-blog', 'geektime', 'techtime', 'globes', 'devto'].forEach(function (fam) { RULES[fam + '/story'] = FEED_RULE; });
+RULES['huggingface-papers/paper'] = FEED_RULE;
+Object.freeze(RULES);
 const DEFAULT_RULE = Object.freeze({ title: 'headline', text: null });
 
 /** Roles that say what the thing IS (as opposed to a headline that merely mentions it). */

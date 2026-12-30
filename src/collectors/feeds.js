@@ -37,6 +37,7 @@ const RADAR_FEEDS = Object.freeze([
   { id: 'feed-arstechnica', label: 'Ars Technica', family: 'arstechnica', url: 'https://arstechnica.com/feed/', home: 'https://arstechnica.com/', category: 'ai-tech', relevant: 'ai', lang: 'en', regions: ['global'] },
   { id: 'feed-hf-blog', label: 'Hugging Face blog', family: 'huggingface-blog', url: 'https://huggingface.co/blog/feed.xml', home: 'https://huggingface.co/blog', category: 'ai-tech', relevant: null, lang: 'en', regions: ['global'] },
   { id: 'feed-geektime', label: 'Geektime (Israel)', family: 'geektime', url: 'https://www.geektime.co.il/feed/', home: 'https://www.geektime.co.il/', category: 'business', relevant: 'startup', lang: 'he', regions: ['IL', 'middle-east'] },
+  { id: 'feed-techtime', label: 'Techtime (Israel)', family: 'techtime', url: 'https://techtime.news/feed/', home: 'https://techtime.news/', category: 'business', relevant: 'ai', lang: 'en', regions: ['IL', 'middle-east'] },
   { id: 'feed-globes', label: 'Globes (Israel)', family: 'globes', url: 'https://www.globes.co.il/webservice/rss/rssfeeder.asmx/FeederNode?iID=2', home: 'https://www.globes.co.il/', category: 'business', relevant: 'startup', lang: 'he', regions: ['IL', 'middle-east'] }
 ]);
 

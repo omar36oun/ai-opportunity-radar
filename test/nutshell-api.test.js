@@ -169,11 +169,11 @@ test('switching language asks once per language, then both are remembered', asyn
     assert.equal(en.text, EN_OK);
     assert.equal(ar.text, AR_OK);
     assert.equal(ar.lang, 'ar');
-    assert.equal(stub.chats.length, 2);
+    assert.equal(stub.chats.length, 3);
     assert.match(stub.chats[1].messages[1].content, /in Arabic/);
     assert.equal((await json(await nut(item, 'en'))).text, EN_OK);
     assert.equal((await json(await nut(item, 'ar'))).text, AR_OK);
-    assert.equal(stub.chats.length, 2);
+    assert.equal(stub.chats.length, 3);
   });
 });
 
@@ -411,7 +411,7 @@ test('Arabic request, installed model cannot write Arabic: the English summary i
   });
 });
 
-test('Arabic request, an Arabic-capable model installed: it writes the Arabic summary; English still uses the default model', async () => {
+test('Arabic request, an Arabic-capable model installed: it writes the English summary, then translates it; the English screen reuses that summary', async () => {
   const QWEN = { name: 'qwen2.5:3b', size: 2.1 * GB, details: { family: 'qwen2' } };
   await withApp({ arabic: 'auto', models: [LLAMA, QWEN] }, async ({ id, nut, stub }) => {
     const item = id('acme/folder-bot');
@@ -422,8 +422,9 @@ test('Arabic request, an Arabic-capable model installed: it writes the Arabic su
     assert.equal(ar.model, 'qwen2.5:3b');
     assert.equal(ar.modelReason, null);
     const en = await json(await nut(item, 'en'));
-    assert.equal(en.model, 'llama3.2:latest');
-    assert.deepEqual(stub.chats.map((c) => c.model), ['qwen2.5:3b', 'llama3.2:latest']);
+    assert.equal(en.model, 'qwen2.5:3b');
+    assert.equal(en.cached, true);
+    assert.deepEqual(stub.chats.map((c) => c.model), ['qwen2.5:3b', 'qwen2.5:3b', 'qwen2.5:3b'], 'English summary, Arabic translation, round-trip check; nothing more');
   });
 });
 

@@ -206,7 +206,7 @@ const ADAPTERS = [
  * (retrievedAt = when we fetched it, observedAt = when the source says it happened, or null).
  *
  * @param {Array} [adapters] override the adapter list (used by tests)
- * @param {{fetch?:Function, env?:object, now?:Function}} [options] injected fetch and clock (tests) and environment
+ * @param {{fetch?:Function, env?:object, now?:Function, force?:boolean}} [options] injected fetch and clock (tests), environment, and force (skip the 3-minute cache)
  */
 async function runAllAdaptersIsolated(adapters, options) {
   const list = adapters || ADAPTERS;
@@ -223,7 +223,7 @@ async function runAllAdaptersIsolated(adapters, options) {
     }
     const cached = adapterCache.get(adapter.name);
     const lastTime = adapterLastRun.get(adapter.name) || 0;
-    if (cached && (now - lastTime < CACHE_MS)) {
+    if (cached && !opts.force && (now - lastTime < CACHE_MS)) {
       return { items: cached, report: { adapter: adapter.name, status: 'cached', count: cached.length } };
     }
     const startMs = Date.now();

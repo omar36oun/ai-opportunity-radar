@@ -83,7 +83,7 @@ test('Hugging Face papers and DEV articles become dated, linked signals', async 
 });
 
 test('every new source is registered as personal-use, with a licence note and its own family', () => {
-  ['feed-gadgetflow', 'feed-yanko', 'feed-engadget', 'feed-gizmodo', 'feed-wired', 'feed-techcrunch', 'feed-verge', 'feed-arstechnica', 'feed-hf-blog', 'feed-geektime', 'feed-globes', 'huggingface-papers', 'devto-top'].forEach((id) => {
+  ['feed-gadgetflow', 'feed-yanko', 'feed-engadget', 'feed-gizmodo', 'feed-wired', 'feed-techcrunch', 'feed-verge', 'feed-arstechnica', 'feed-hf-blog', 'feed-geektime', 'feed-techtime', 'feed-globes', 'huggingface-papers', 'devto-top'].forEach((id) => {
     const c = registry.byId(id);
     assert.ok(c, id + ' is registered');
     assert.equal(c.license.commercialUse, 'unverified', id);

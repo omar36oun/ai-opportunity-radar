@@ -267,3 +267,14 @@ test('basis lists what a summary was written from, once each', () => {
   const e = entity('opp-777777777777', 'ai-tech', 'story', [sig('hacker-news-show', { category: 'ai-tech', kind: 'story', title: 'Show: a tiny database for notes', text: 'It stores notes in plain files and syncs them.' })]);
   assert.deepEqual(basisOf(packetOfEntity(e)), [{ role: 'post', from: 'Hacker News Show HN' }, { role: 'headline', from: 'Hacker News Show HN' }]);
 });
+
+test('a publisher feed item is read with its own short description, not as a bare headline', () => {
+  const e = entity('opp-cccccccccccc', 'ai-tech', 'story', [sig('feed-techcrunch', {
+    category: 'ai-tech', kind: 'story', title: 'Startup raises money for coding agents', text: 'The company builds software agents that write and test code for small engineering teams.',
+    url: 'https://techcrunch.com/2026/12/29/x/'
+  })]);
+  const p = packetOfEntity(e);
+  assert.equal(p.level, 'described');
+  assert.equal(p.aiWorthy, true);
+  assert.ok(p.parts.some((x) => x.role === 'description' && /write and test code/.test(x.text)));
+});

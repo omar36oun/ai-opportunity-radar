@@ -13,7 +13,6 @@ const { makeSignal, htmlToText } = require('../signal');
 // Only "software recommendations": every question there asks for a tool. "webapps" was tried and
 // dropped: it is mostly how-to questions about one product's settings, which are not opportunities.
 const SITES = ['softwarerecs'];
-const YEAR = 365 * 86400;
 
 function questionSignal(meta, q, site, nowIso) {
   if (!q || !q.title || !q.link) return null;
@@ -37,10 +36,12 @@ module.exports = {
     async collect(ctx) {
       const now = ctx.now();
       const nowIso = new Date(now).toISOString();
-      const from = Math.floor(now / 1000) - YEAR;
+      // The newest unanswered requests of the last 90 days, not the most-voted of the last year: a request from
+      // eight months ago is stale evidence of a need, and the quality gate rightly keeps it out of the main view.
+      const from = Math.floor(now / 1000) - 90 * 86400;
       const out = [];
       for (const site of SITES) {
-        const url = 'https://api.stackexchange.com/2.3/questions/unanswered?order=desc&sort=votes&pagesize=40&site=' + site + '&fromdate=' + from;
+        const url = 'https://api.stackexchange.com/2.3/questions/unanswered?order=desc&sort=creation&pagesize=40&site=' + site + '&fromdate=' + from;
         const { json } = await ctx.http.getJson(url, { budget: 'stackexchange' });
         if (json.backoff) ctx.http.budgets.blockUntil('stackexchange', now + json.backoff * 1000);
         (json.items || []).forEach(function (q) {
