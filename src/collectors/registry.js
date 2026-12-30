@@ -16,7 +16,9 @@
  * See docs/DATA_SOURCES.md and docs/strategy/RESEARCH.md for the evidence.
  */
 
-const { RADAR_COLLECTORS } = require('./radar-sources');
+const { RADAR_COLLECTORS: CORE_RADAR_COLLECTORS } = require('./radar-sources');
+const feeds = require('./feeds');
+const RADAR_COLLECTORS = Object.freeze(CORE_RADAR_COLLECTORS.concat(feeds.RADAR_COLLECTORS));
 
 const VERIFIED_ON = '2026-12-15';
 
@@ -120,7 +122,7 @@ const PRODUCT_COLLECTORS = [
 ];
 
 /** Every known collector: product adapters first, then the radar collectors. */
-const COLLECTORS = Object.freeze(PRODUCT_COLLECTORS.map(function (c) { return Object.assign({ pipeline: 'product' }, c); }).concat(RADAR_COLLECTORS));
+const COLLECTORS = Object.freeze(PRODUCT_COLLECTORS.concat(feeds.PRODUCT_COLLECTORS).map(function (c) { return Object.assign({ pipeline: 'product' }, c); }).concat(RADAR_COLLECTORS));
 
 /** Samples shipped with the app are not a collector, but they have a family and a label. */
 const SAMPLE_SOURCE_LABEL_PREFIX = 'Sample data';

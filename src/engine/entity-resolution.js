@@ -187,7 +187,9 @@ function deduplicateAndResolveEntities(existingProducts, incomingSignals) {
       domain: urlInfo.domain,
       timestamp: nowIso, // legacy field: when we retrieved it
       retrievedAt: sig.retrievedAt || nowIso,
-      observedAt: sig.observedAt || null
+      observedAt: sig.observedAt || null,
+      text: typeof sig.text === 'string' && sig.text ? sig.text.slice(0, 400) : undefined,
+      publisher: typeof sig.publisher === 'string' && sig.publisher ? sig.publisher.slice(0, 80) : undefined
     };
 
     let matched = null;
@@ -212,6 +214,15 @@ function deduplicateAndResolveEntities(existingProducts, incomingSignals) {
       if (!alreadyHasSource) {
         matched.sources.push(sigSourceObj);
         mergedCount++;
+      } else {
+        // The same headline from the same source, seen again: fill in what an earlier sighting did not have
+        // (the publication date, the description). Never overwrite something already known.
+        const known = matched.sources.find(function(s) { return s.source === sigSourceObj.source && normalizeTitle(s.title) === normalizeTitle(sigSourceObj.title); });
+        if (known) {
+          if (!known.observedAt && sigSourceObj.observedAt) known.observedAt = sigSourceObj.observedAt;
+          if (!known.text && sigSourceObj.text) known.text = sigSourceObj.text;
+          if (!known.publisher && sigSourceObj.publisher) known.publisher = sigSourceObj.publisher;
+        }
       }
       matched.lastSeen = nowIso.slice(0, 10);
       const cs = computeCrossSourceMetrics(matched.sources, matched.firstSeen, matched.lastSeen);

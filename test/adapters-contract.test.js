@@ -16,6 +16,7 @@ function bodyFor(url) {
   if (/hn\.algolia\.com/.test(url)) return read('hacker-news.json');
   if (/suggestqueries\.google\.com/.test(url)) return read('autocomplete.json');
   if (/news\.google\.com/.test(url)) return read('google-news.xml');
+  if (/thegadgetflow|yankodesign|engadget|gizmodo|wired\.com/.test(url)) return read('feed.xml');
   throw new Error('unexpected URL in test: ' + url);
 }
 
@@ -27,6 +28,8 @@ function makeFetch(calls) {
   };
 }
 
+// The fixtures are dated December 2026; the adapters only keep what is recent, so they are asked as of this day.
+const NOW = () => Date.parse('2026-12-20T00:00:00Z');
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 test('every adapter has a registry entry whose labels match what it emits', async () => {
@@ -34,7 +37,7 @@ test('every adapter has a registry entry whose labels match what it emits', asyn
     const meta = registry.byId(adapter.id);
     assert.ok(meta, 'no registry entry for adapter id ' + adapter.id);
     assert.strictEqual(meta.adapterName, adapter.name);
-    const items = await adapter.run({ fetch: makeFetch() });
+    const items = await adapter.run({ fetch: makeFetch(), now: NOW });
     assert.ok(Array.isArray(items) && items.length > 0, adapter.id + ' returned no items from its fixture');
     items.forEach((i) => assert.strictEqual(i.source, meta.sourceLabel, adapter.id + ' emitted an unregistered source label'));
   }
@@ -42,8 +45,8 @@ test('every adapter has a registry entry whose labels match what it emits', asyn
 
 test('adapter output obeys the signal contract', async () => {
   for (const adapter of adapters.listAdapters()) {
-    const items = await adapter.run({ fetch: makeFetch() });
-    assert.ok(items.length <= 3, adapter.id + ' exceeded the per-run limit');
+    const items = await adapter.run({ fetch: makeFetch(), now: NOW });
+    assert.ok(items.length <= 8, adapter.id + ' exceeded the per-run limit');
     for (const i of items) {
       assert.strictEqual(typeof i.title, 'string');
       assert.ok(i.title.length > 0);
@@ -84,8 +87,8 @@ test('autocomplete: observation time is the retrieval time, because the source h
 
 test('google news: removes publisher suffix and markup, drops short titles, parses pubDate', async () => {
   const gn = adapters.listAdapters().find((a) => a.id === 'google-news-amazon');
-  const items = await gn.run({ fetch: makeFetch() });
-  assert.strictEqual(items.length, 3, 'limit of 3 applies');
+  const items = await gn.run({ fetch: makeFetch(), now: NOW });
+  assert.strictEqual(items.length, 4, 'every valid recent entry is kept (up to 8)');
   assert.strictEqual(items[0].title, 'Compact heater with tip-over protection');
   assert.strictEqual(items[0].observedAt, '2026-12-14T08:30:00.000Z');
   assert.ok(!items.some((i) => i.title === 'Short one'));
@@ -96,7 +99,7 @@ test('google news: removes publisher suffix and markup, drops short titles, pars
 
 test('runner: signals leave with collector, family, retrievedAt and observedAt', async () => {
   adapters.resetAdapterCache();
-  const { signals } = await adapters.runAllAdaptersIsolated(undefined, { fetch: makeFetch(), env: {} });
+  const { signals } = await adapters.runAllAdaptersIsolated(undefined, { fetch: makeFetch(), env: {}, now: NOW });
   assert.ok(signals.length > 0);
   for (const s of signals) {
     assert.ok(s.collectorId, 'collectorId missing');

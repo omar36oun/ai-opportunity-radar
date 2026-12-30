@@ -137,6 +137,8 @@ function packetOfProduct(p) {
     if (t && !seen.has(t) && seen.size < 3) { seen.add(t); parts.push(part('headline', s.source, t, 240)); }
   });
   if (!seen.size && p.title) parts.push(part('headline', p.originSource, p.title, 240));
+  // What a source wrote about it (a feed's own description): the only product text that is not a headline.
+  (p.sources || []).slice(0, 3).forEach(function (s) { if (s && s.text) parts.push(part('description', s.source, s.text)); });
   parts.push(part('problem', p.originSource, p.problem));
   parts.push(part('solution', p.originSource, p.solution));
   return finish({ id: p.id, category: 'product', kind: 'product', title: clean(p.title, MAX_TITLE) }, parts, [], []);

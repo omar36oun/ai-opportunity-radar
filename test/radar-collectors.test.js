@@ -63,7 +63,11 @@ function makeFetch(overrides) {
     [/lobste\.rs/, [LOBSTER, Object.assign({}, LOBSTER, { short_id: 'low', score: 2 })]],
     [/producthunt\.com\/feed/, PH_FEED],
     [/api\.stackexchange\.com/, { items: [SE_QUESTION], quota_remaining: 250 }],
-    [/wikimedia\.org/, { items: WIKI_ITEMS }]
+    [/wikimedia\.org/, { items: WIKI_ITEMS }],
+    // The feed sources (see test/feed-collectors.test.js for what they return): empty here, so these tests stay about the older ones.
+    [/huggingface\.co\/api\/daily_papers/, []],
+    [/dev\.to\/api/, []],
+    [/techcrunch\.com\/feed|theverge\.com\/rss|arstechnica\.com\/feed|huggingface\.co\/blog\/feed|geektime\.co\.il\/feed|globes\.co\.il/, '<rss version="2.0"><channel></channel></rss>']
   ];
   async function fetch(url, opts) {
     calls.push({ url: String(url), headers: (opts && opts.headers) || {} });
@@ -319,5 +323,5 @@ test('every radar collector in the registry has an implementation', function () 
     assert.ok(c.license && c.license.commercialUse, c.id + ' must document its commercial-use status');
     assert.ok(c.verifiedOn, c.id + ' must record when it was verified');
   });
-  assert.equal(IMPLEMENTATIONS.length, 10);
+  assert.equal(IMPLEMENTATIONS.length, registry.COLLECTORS.filter(function (c) { return c.pipeline === 'radar'; }).length, 'one implementation per registered radar source, no more');
 });

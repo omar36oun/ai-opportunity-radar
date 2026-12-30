@@ -1,6 +1,8 @@
 const { sanitizeText, safeHttpUrl } = require('../util/text');
 const { safeFetch } = require('../util/safe-fetch');
 const registry = require('../collectors/registry');
+const feeds = require('../collectors/feeds');
+const { parseFeed } = require('../util/feed');
 const { familyOfSource } = require('../engine/source-families');
 
 const USER_AGENT = 'ai-opportunity-radar/1.0 (+https://github.com/omar36oun/ai-opportunity-radar)';
@@ -49,6 +51,8 @@ async function fetchWithTimeoutAndRetry(url, options, timeoutMs, maxRetries) {
   throw lastErr || new Error('Adapter fetch failed');
 }
 
+const NEWS_MAX_AGE_DAYS = 30;   // a search result older than this is not "new", whatever the search ranks first
+
 function parseRssFeed(xml, sourceName, mode, season, limit) {
   const out = [];
   const max = limit || 3;
@@ -59,6 +63,7 @@ function parseRssFeed(xml, sourceName, mode, season, limit) {
     const tMatch = block.match(/<title><!\[CDATA\[([\s\S]*?)\]\]><\/title>|<title>([\s\S]*?)<\/title>/i);
     const lMatch = block.match(/<link>([\s\S]*?)<\/link>/i);
     const dMatch = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i);
+    const srcMatch = block.match(/<source(?:\s[^>]*)?>([\s\S]*?)<\/source>/i);
     let title = tMatch ? (tMatch[1] || tMatch[2] || '') : '';
     // Google News appends " - Publisher"; drop it.
     title = sanitizeText(title, 300).replace(/ - [^-]+$/, '').trim();
@@ -71,7 +76,8 @@ function parseRssFeed(xml, sourceName, mode, season, limit) {
         mode: mode,
         season: season,
         timestamp: new Date().toISOString(),
-        observedAt: toIso(dMatch ? dMatch[1].trim() : null)
+        observedAt: toIso(dMatch ? dMatch[1].trim() : null),
+        publisher: srcMatch ? sanitizeText(srcMatch[1], 80) || null : null
       });
     }
   }
@@ -84,9 +90,32 @@ function googleNewsAdapter(id, query, sourceName, mode, season) {
     name: sourceName,
     run: async function(ctx) {
       const get = (ctx && ctx.fetch) || fetchWithTimeoutAndRetry;
-      const res = await get('https://news.google.com/rss/search?q=' + query + '&hl=en-US&gl=US&ceid=US:en', {}, 5000, 1);
+      // "when:7d" asks Google for the last week only: without it the same few best-ranked (often months-old) pages come back every time.
+      const res = await get('https://news.google.com/rss/search?q=' + query + '+when:7d&hl=en-US&gl=US&ceid=US:en', {}, 5000, 1);
       const xml = await res.text();
-      return parseRssFeed(xml, sourceName, mode, season);
+      const cutoff = ((ctx && ctx.now) ? ctx.now() : Date.now()) - NEWS_MAX_AGE_DAYS * 86400000;
+      return parseRssFeed(xml, sourceName, mode, season, 12).filter(function(i) { return !i.observedAt || Date.parse(i.observedAt) >= cutoff; }).slice(0, 8);
+    }
+  };
+}
+
+/** A publisher feed as a product source: direct link, the publisher's own date and description, recent entries about products only. */
+function feedAdapter(feed) {
+  const rule = feed.relevant ? feeds.RELEVANCE[feed.relevant] : null;
+  return {
+    id: feed.id,
+    name: feed.label,
+    run: async function(ctx) {
+      const get = (ctx && ctx.fetch) || fetchWithTimeoutAndRetry;
+      const res = await get(feed.url, {}, 6000, 1);
+      const xml = await res.text();
+      const cutoff = ((ctx && ctx.now) ? ctx.now() : Date.now()) - NEWS_MAX_AGE_DAYS * 86400000;
+      return parseFeed(xml, { limit: 60 })
+        .filter(function(e) { return e.url && e.publishedAt && Date.parse(e.publishedAt) >= cutoff && (!rule || rule.test(e.title + ' ' + e.text)); })
+        .slice(0, 8)
+        .map(function(e) {
+          return { title: e.title, source: feed.label, url: e.url, text: e.text, mode: 'dropship', season: null, timestamp: new Date().toISOString(), observedAt: e.publishedAt };
+        });
     }
   };
 }
@@ -123,7 +152,7 @@ const ADAPTERS = [
     name: 'Hacker News Show/Hardware',
     run: async function(ctx) {
       const get = (ctx && ctx.fetch) || fetchWithTimeoutAndRetry;
-      const res = await get('https://hn.algolia.com/api/v1/search_by_date?query=smart+gadget+OR+hardware+OR+sensor&tags=story&hitsPerPage=3', {}, 5000, 1);
+      const res = await get('https://hn.algolia.com/api/v1/search_by_date?query=smart+gadget+OR+hardware+OR+sensor&tags=story&hitsPerPage=10&numericFilters=points>2', {}, 5000, 1);
       const j = await res.json();
       return (j.hits || []).filter(function(h) { return h && h.title; }).map(function(h) {
         return {
@@ -168,7 +197,7 @@ const ADAPTERS = [
     'Google News: AliExpress / Alibaba headlines', 'dropship', 'winter'),
   googleNewsAdapter('google-news-kickstarter', 'Kickstarter+OR+Made-in-China+smart+home+gadget+winter',
     'Google News: Kickstarter / smart-home headlines', 'local', 'winter')
-];
+].concat(feeds.PRODUCT_FEEDS.map(feedAdapter));
 
 /**
  * Run every enabled adapter in parallel. A failing adapter never affects the others.
@@ -177,7 +206,7 @@ const ADAPTERS = [
  * (retrievedAt = when we fetched it, observedAt = when the source says it happened, or null).
  *
  * @param {Array} [adapters] override the adapter list (used by tests)
- * @param {{fetch?:Function, env?:object}} [options] injected fetch (tests) and environment
+ * @param {{fetch?:Function, env?:object, now?:Function}} [options] injected fetch and clock (tests) and environment
  */
 async function runAllAdaptersIsolated(adapters, options) {
   const list = adapters || ADAPTERS;
@@ -199,7 +228,7 @@ async function runAllAdaptersIsolated(adapters, options) {
     }
     const startMs = Date.now();
     try {
-      const items = await adapter.run({ fetch: opts.fetch });
+      const items = await adapter.run({ fetch: opts.fetch, now: opts.now });
       const validItems = (Array.isArray(items) ? items : []).filter(function(i) { return i && i.title; }).map(function(i) {
         return Object.assign({}, i, {
           collectorId: i.collectorId || (meta && meta.id) || adapter.id || null,

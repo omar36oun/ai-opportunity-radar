@@ -25,6 +25,7 @@ const IMPLEMENTATIONS = [
   require('./collectors/lobsters'),
   require('./collectors/producthunt'),
   require('./collectors/stackexchange'),
+  require('./collectors/feeds'),
   require('./collectors/wikipedia')
 ].reduce(function (all, mod) { return all.concat(mod.collectors); }, []);
 

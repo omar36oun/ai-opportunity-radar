@@ -63,7 +63,10 @@ function askSignal(meta, hit, nowIso) {
   }, nowIso);
 }
 
-const PHRASES = { stories: ['is there a tool', 'is there a service', 'is there an app', 'looking for a tool'], comments: ['i wish there was', 'is there a tool that'] };
+const PHRASES = {
+  stories: ['is there a tool', 'is there a service', 'is there an app', 'looking for a tool', 'looking for an alternative', 'what do you use for'],
+  comments: ['i wish there was', 'is there a tool that', 'i would pay for']
+};
 
 module.exports = {
   collectors: [
@@ -88,7 +91,9 @@ module.exports = {
         let lastError = null;
         const queries = PHRASES.stories.map(function (q) { return { q: q, tags: 'ask_hn', filters: 'points>3,created_at_i>' + (nowSec - 180 * DAY) }; })
           .concat(PHRASES.comments.map(function (q) { return { q: q, tags: 'comment', filters: 'created_at_i>' + (nowSec - 60 * DAY) }; }));
-        for (const item of queries) {
+        // The queries run side by side: one after the other, six slow answers added up to more than the 30 s the
+        // whole collector is allowed, and the report showed "timed out" for a source that was only slow.
+        await Promise.all(queries.map(async function (item) {
           const url = API + 'search?hitsPerPage=10&tags=' + item.tags + '&query=' + encodeURIComponent('"' + item.q + '"') + '&numericFilters=' + encodeURIComponent(item.filters);
           try {
             const { json } = await ctx.http.getJson(url, { budget: 'hn' });
@@ -98,7 +103,7 @@ module.exports = {
               if (s) { seen.add(h.objectID); out.push(s); }
             });
           } catch (e) { failures++; lastError = e; ctx.warn(item.q + ': ' + e.message); }
-        }
+        }));
         // Every query failing is an outage, not an empty result: let the runner keep the last good data.
         if (failures === queries.length && lastError) throw lastError;
         return out;

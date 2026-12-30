@@ -26,6 +26,7 @@ const LIMITS = Object.freeze({
   'huggingface': { anonymous: [{ windowMs: MIN, max: 20 }] },
   'npm': { anonymous: [{ windowMs: MIN, max: 30 }] },
   'lobsters': { anonymous: [{ windowMs: MIN, max: 6 }] },
+  'feeds': { anonymous: [{ windowMs: MIN, max: 40 }] },
   'producthunt': { anonymous: [{ windowMs: MIN, max: 6 }] },
   'stackexchange': { anonymous: [{ windowMs: DAY, max: 300 }], authenticated: [{ windowMs: DAY, max: 10000 }] },
   'wikipedia': { anonymous: [{ windowMs: MIN, max: 60 }] }

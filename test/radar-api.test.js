@@ -263,7 +263,7 @@ test('collectors endpoint now lists the radar sources with licence status and ke
   await withApp({}, async ({ base }) => {
     const c = await (await fetch(base + '/api/v2/collectors')).json();
     const radar = c.collectors.filter((x) => x.pipeline === 'radar');
-    assert.equal(radar.length, 10);
+    assert.equal(radar.length, 18);   // 10 original sources + 6 feeds + Hugging Face papers + DEV Community
     radar.forEach((x) => { assert.equal(x.personalUseOnly, true); assert.equal(typeof x.keyConfigured, 'boolean'); });
     assert.ok(!JSON.stringify(c).match(/ghp_|Bearer /));
   });
