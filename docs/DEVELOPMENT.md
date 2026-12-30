@@ -50,6 +50,7 @@ npm start          # http://127.0.0.1:5050
 | `test/translate.test.js` | the opt-in machine translation: off by default, consent, no cookies or referrer, caching, limits, failure handling, hostile output shown as text |
 | `test/nutshell-content.test.js` | what a summary may be written from: source-authored text only, the rules per source and kind, levels, hashing |
 | `test/nutshell-prompt.test.js` | the prompt (untrusted text only between markers, in plain text), and the checks on the answer: markup, links, claims, language, garbled Arabic, answers unrelated to the source |
+| `test/nutshell-translator.test.js` | the optional translator: validation of translated Arabic, the process lifecycle (a Node script plays the server), `server.py --fake` when Python exists, and the service paths with a fake translator |
 | `test/nutshell-cache.test.js` | the summary cache: expiry, size cap, atomic writes, forgiving reads |
 | `test/nutshell-ollama.test.js` | the local-model client against a fake fetch and a real loopback server: probe, model choice (Arabic-capable families), timeout, cool-down, redirects refused, reader leaving |
 | `test/nutshell-intro.test.js` | the Wikipedia introduction of a trend topic: SSRF-safe client, budget, caching, ambiguity and failures |

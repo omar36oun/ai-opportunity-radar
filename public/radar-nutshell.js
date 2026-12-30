@@ -97,7 +97,7 @@
     return (english ? "<p class=\"rx-nut-tag\">" + esc(t("nut.aiEnglish")) + "</p>" : "") +
       "<p class=\"rx-nut-text\" dir=\"auto\"" + (english ? " data-tr=\"block\"" : "") + ">" + esc(d.text) + "</p>" +
       (english ? hintHtml(d.modelReason, null, false) : "") +
-      "<p class=\"rx-nut-foot\">" + R.icon("spark", 14) + "<span>" + esc(t("nut.aiNote", { model: d.model || t("details.unknown") })) + (list ? " " + esc(t("nut.basis", { list: list })) : "") + "</span></p>";
+      "<p class=\"rx-nut-foot\">" + R.icon("spark", 14) + "<span>" + esc(t(/quickmt-en-ar/.test(d.model || "") ? "nut.aiNoteMt" : "nut.aiNote", { model: "\u2066" + (d.model || t("details.unknown")) + "\u2069" })) + (list ? " " + esc(t("nut.basis", { list: list })) : "") + "</span></p>";
   }
 
   function noneHtml(d, item) {

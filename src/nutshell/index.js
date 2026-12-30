@@ -37,8 +37,8 @@ function createNutshell(options) {
   // The model's health checks use the real clock, never an injected test clock.
   const ollama = options.ollama || createOllama(options.offline ? { env: { RADAR_NUTSHELL_AI: 'off' } } : { launcher: options.launcher });
   const intro = options.intro || (options.offline ? OFFLINE_INTRO : createIntro({ cache: cache, now: now }));
-  const service = createService({ find: options.find, cache: cache, ollama: ollama, intro: intro, now: now });
-  return { router: createRouter(service, { log: log }), service: service, cache: cache, ollama: ollama };
+  const service = createService({ find: options.find, cache: cache, ollama: ollama, intro: intro, translator: options.translator || null, now: now });
+  return { router: createRouter(service, { log: log }), service: service, cache: cache, ollama: ollama, translator: options.translator || null };
 }
 
 module.exports = { createNutshell };

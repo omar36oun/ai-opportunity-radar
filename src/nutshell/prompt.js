@@ -238,4 +238,61 @@ function validateOutput(raw, lang, source) {
   return { ok: true, text: text };
 }
 
-module.exports = { buildBackTranslation, roundTripOk, buildTranslation, latinNamesOk, numbersSupported, PROMPT_VERSION, MAX_CHARS, MAX_SENTENCES, buildMessages, validateOutput, systemMessage, groundingOf, groundedIn };
+/**
+ * The translation model puts a space before punctuation and uses the Latin comma, semicolon and question mark.
+ * Tidy that into ordinary Arabic typography. Digits, names and wording are never touched.
+ */
+function tidyArabic(text) {
+  let s = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+  s = s.replace(/\s+([,.;:!?\u060c\u061b\u061f])/g, '$1');                       // no space before punctuation
+  s = s.replace(/(\p{Script=Arabic}),(?=\s|$)/gu, '$1\u060c');                      // Arabic comma after Arabic words
+  s = s.replace(/(\p{Script=Arabic});(?=\s|$)/gu, '$1\u061b');
+  s = s.replace(/(\p{Script=Arabic})\?(?=\s|$)/gu, '$1\u061f');
+  s = s.replace(/([.\u060c\u061b:!\u061f])(?=\p{L})/gu, '$1 ');                    // one space after punctuation
+  return s.trim();
+}
+
+/** Every number written in the text, as a sorted list, so two texts can be compared. */
+function numberList(text) { return digitsOf(text).slice().sort(); }
+
+/**
+ * Check an Arabic translation of an English summary that was already checked. The translation may not add or drop a
+ * number, may only contain Latin words that are in the English text, must be Arabic, and must not loop.
+ * @returns {{ok:true, text:string}|{ok:false, reason:string}}
+ *   reason: empty | markup | link | leak | claim | wrong-language | garbled | number-mismatch | foreign-word | length | repetition
+ */
+function validateTranslation(arabic, english) {
+  if (typeof arabic !== 'string' || typeof english !== 'string') return { ok: false, reason: 'empty' };
+  const s = tidyArabic(arabic);
+  if (!s) return { ok: false, reason: 'empty' };
+  if (/[<>]/.test(s)) return { ok: false, reason: 'markup' };
+  if (LINK.test(s)) return { ok: false, reason: 'link' };
+  if (LEAK.test(s)) return { ok: false, reason: 'leak' };
+  if (CLAIM_AR.test(plainArabic(s)) && !CLAIM_AR.test(plainArabic(english))) return { ok: false, reason: 'claim' };
+  // The tatweel (ـ) is how Arabic attaches a prefix to a Latin name ("لـ Skydive"); it is not a foreign letter.
+  const sc = scripts(s.replace(/\u0640/g, ''));
+  if (sc.arabic < 12 || sc.arabic / sc.letters < 0.55 || sc.other / sc.letters > 0.02) return { ok: false, reason: 'wrong-language' };
+  if (MIXED.test(s) || sc.other > 0) return { ok: false, reason: 'garbled' };
+  const a = numberList(s);
+  const e = numberList(english);
+  if (a.length !== e.length || a.some(function (n, i) { return n !== e[i]; })) return { ok: false, reason: 'number-mismatch' };
+  // A name may be written in Arabic letters, or kept as it was; a Latin word that is not in the English text was invented.
+  // (A sentence-ending dot or a hyphen stuck to a name is punctuation, not part of the name.)
+  const latin = function (text) { return (text.match(/[A-Za-z][A-Za-z0-9._-]*/g) || []).map(function (w) { return w.replace(/[._-]+$/, '').toLowerCase(); }); };
+  const have = new Set(latin(english));
+  const foreign = latin(s).some(function (w) { return !have.has(w); });
+  if (foreign) return { ok: false, reason: 'foreign-word' };
+  const ratio = s.length / Math.max(1, english.length);
+  if (ratio < 0.4 || ratio > 2.2 || s.length > 900) return { ok: false, reason: 'length' };
+  const words = s.split(/\s+/);
+  const seen = new Map();
+  for (let i = 0; i + 2 < words.length; i++) {
+    const g = words.slice(i, i + 3).join(' ');
+    const n = (seen.get(g) || 0) + 1;
+    if (n > 2) return { ok: false, reason: 'repetition' };
+    seen.set(g, n);
+  }
+  return { ok: true, text: s };
+}
+
+module.exports = { tidyArabic, validateTranslation, buildBackTranslation, roundTripOk, buildTranslation, latinNamesOk, numbersSupported, PROMPT_VERSION, MAX_CHARS, MAX_SENTENCES, buildMessages, validateOutput, systemMessage, groundingOf, groundedIn };

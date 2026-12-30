@@ -47,6 +47,7 @@ src/
     router.js             GET /api/v2/opportunities/:id/nutshell?lang=ar|en[&quick=1]
     text.js               small text helpers (scripts, sentences, cutting)
     index.js              createNutshell(): the wiring src/app.js uses
+  local-model/translator.js the OPTIONAL English to Arabic translator: starts tools/translator/server.py on loopback on first use, one request at a time, idle stop after 15 min
   local-model/launcher.js starts the INSTALLED Ollama hidden (one model, one request at a time) and stops only the process id it started
   quality/index.js        the quality gate: main view or review list, with reasons, and the four dates (published, first seen, last collected, link checked)
   quality/linkcheck.js    bounded "is the original page still there?" after each refresh (SSRF-safe client)

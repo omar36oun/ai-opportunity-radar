@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.3.0 – 2026-12-30 – A dedicated English to Arabic translator
+
+Follow-up to 2.2.0: a 3B general model wrote unreliable Arabic, and a 7B to 9B model does not fit the laptop. A small model built only for translation was tested instead and adopted because it was clearly better.
+
+### Added
+- **Optional local translator (`quickmt-en-ar`).** `npm run setup:translator` installs it (private Python environment with two pinned packages, about 360 MB of model files checked by SHA-256, a per-user folder outside the project). The radar starts it on demand on 127.0.0.1, stops it after 15 idle minutes or on exit, and only ever stops the process it started. `RADAR_TRANSLATOR=off` disables it. Licence: CC-BY-4.0 (attribution in README and docs/DATA_SOURCES.md).
+- **Arabic through the translator.** The language model writes the English summary (all existing checks); the translator turns it into Arabic; the result is shown only if it passes `validateTranslation`: numbers identical, no Latin word that is not in the English text, Arabic script, sane length, no repetition, no links or claims. Tidy-up of spacing and Arabic punctuation (`tidyArabic`). The wording "code project", which translators turn into nonsense, is said plainly before translating.
+- The note under a translated summary says it was written in English by a local model and translated by a local translation model.
+- An English summary written earlier is translated even when the language model is not running.
+
+### Measured (16 real items from the four categories, CPU only, 15.8 GB laptop)
+- Arabic shown: **1 of 16 before, 12 of 16 now** (3 Hebrew sources are shown as written, 1 item was declined by the language model: 12 of 12 eligible).
+- Translation 0.3 to 0.6 s per summary (was 15 to 26 s); translator about 245 MB resident (peak 486 MB in a 42-sentence batch), model load about 3 s; both processes are stopped after idle time.
+- Quality: fluent, numbers and prices preserved. Known flaws: names sometimes written in Arabic letters, small grammar slips, literal units.
+
+### Tests
+- 581 -> 603: translator process lifecycle, the loopback server (`tools/translator/server.py --fake`: Host check, size limits), validation (numbers, foreign words, links, loops, lengths), service paths (translated, refused translation remembered, translator down, language model down, no translator, quick request).
+
+
 ## 2.2.0 – 2026-12-30 – Honest Arabic summaries, a real Update all, fewer non-products
 
 Follow-up to 2.1.0 after approving a download of `qwen2.5:3b` and testing summaries on a sample from all four categories with live data.

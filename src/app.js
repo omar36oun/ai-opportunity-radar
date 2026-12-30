@@ -24,6 +24,7 @@ const quality = require('./quality');
 const { checkLinks } = require('./quality/linkcheck');
 const { safeFetch } = require('./util/safe-fetch');
 const { createLauncher } = require('./local-model/launcher');
+const { createTranslator } = require('./local-model/translator');
 const { packetOfEntity, packetOfProduct, excerptOf } = require('./nutshell/content');
 const { readRaw, readFull, writeAtomic } = require('./db/store');
 const { createRadarRunner } = require('./radar/runner');
@@ -182,6 +183,8 @@ function createApp(options) {
     now: nowFn,
     offline: Boolean(opts.runAdapters),
     launcher: opts.launcher || createLauncher(),
+    // Optional dedicated English -> Arabic translator (never active in tests unless one is injected).
+    translator: opts.translator || (opts.runAdapters ? null : createTranslator()),
     ollama: opts.nutshell && opts.nutshell.ollama,
     intro: opts.nutshell && opts.nutshell.intro,
     find: function (id) {
@@ -194,7 +197,10 @@ function createApp(options) {
     }
   });
   app.use(nutshell.router);
-  app.locals.stopLocalModel = function () { if (nutshell.ollama && nutshell.ollama.stop) nutshell.ollama.stop(); };
+  app.locals.stopLocalModel = function () {
+    if (nutshell.ollama && nutshell.ollama.stop) nutshell.ollama.stop();
+    if (nutshell.translator && nutshell.translator.stop) nutshell.translator.stop();
+  };
 
   app.get('/api/health', function (req, res) {
     res.json({ ok: true, uptimeSeconds: Math.round(process.uptime()) });
@@ -392,7 +398,7 @@ function createApp(options) {
   app.get('/api/openapi.json', function (req, res) {
     res.json({
       openapi: '3.1.0',
-      info: { title: 'AI Opportunity Radar API', version: '2.2.0' },
+      info: { title: 'AI Opportunity Radar API', version: '2.3.0' },
       paths: {
         '/api/products': { get: { summary: 'List deduplicated product entities with six-factor scores and evidence' } },
         '/api/refresh': { post: { summary: 'Run the product adapters and the radar collectors and resolve entities. Body (optional): scope (all | products | radar), force (bypass the 10-minute collector cache)' } },

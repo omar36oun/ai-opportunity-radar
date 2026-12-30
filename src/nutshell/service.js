@@ -23,7 +23,7 @@
  */
 const crypto = require('crypto');
 const { packetOfEntity, packetOfProduct, withIntro, excerptOf, basisOf } = require('./content');
-const { PROMPT_VERSION, buildMessages, buildTranslation, buildBackTranslation, roundTripOk, validateOutput, groundingOf } = require('./prompt');
+const { validateTranslation, PROMPT_VERSION, buildMessages, buildTranslation, buildBackTranslation, roundTripOk, validateOutput, groundingOf } = require('./prompt');
 const { topicOf } = require('./intro');
 
 const MAX_QUEUE = 4;   // one summary is written at a time (a laptop CPU); a few more may wait, the rest get the excerpt
@@ -183,6 +183,48 @@ function createService(deps) {
   }
 
   /**
+   * The one wording the local models use all the time that a translator turns into nonsense: "a code project" becomes
+   * "a project of secret symbols". Said plainly, it translates well. The translation is still checked against the
+   * original English, so this cannot add a fact.
+   */
+  function forTranslator(text) { return String(text).replace(/\bcode project\b/gi, function (m) { return m[0] === 'C' ? 'Software project' : 'software project'; }); }
+
+  /** Is the dedicated English -> Arabic translator installed and allowed? (src/local-model/translator.js) */
+  function translatorOn() { return Boolean(deps.translator && deps.translator.available()); }
+
+  /**
+   * Arabic through the dedicated translator: take the English summary (already checked when it was written), translate
+   * it, and check the Arabic against the English (numbers, names, script, length). A translator that is not running or
+   * answers badly never loses the reader's summary: the English one is handed back. Never throws.
+   */
+  async function translateEnglish(arKey, en, signal) {
+    const keep = { text: en.text, model: en.model, at: en.at };
+    const t = await deps.translator.translate(forTranslator(en.text), signal);
+    if (!t.ok) return t.reason === 'aborted' ? { aborted: true } : { ok: false, modelReason: 'model-no-arabic', en: keep };
+    const checked = validateTranslation(t.text, en.text);
+    const at = new Date(now()).toISOString();
+    if (!checked.ok) {
+      deps.cache.set(arKey, { failed: 'invalid-output', model: deps.translator.name, at: at });
+      return { ok: false, modelReason: 'invalid-output', en: keep };
+    }
+    const label = (en.model ? en.model + ' + ' : '') + deps.translator.name;
+    deps.cache.set(arKey, { text: checked.text, model: label, at: at });
+    return { ok: true, text: checked.text, model: label, at: at };
+  }
+
+  /** English summary first (any local model), then the translator. */
+  async function generateWithTranslator(arKey, enKey, packet, model, signal) {
+    let en = deps.cache.get(enKey);
+    if (en && typeof en.failed === 'string') return { ok: false, modelReason: en.failed };
+    if (!(en && typeof en.text === 'string')) {
+      const r = await generate(enKey, packet, 'en', model, signal);
+      if (!r.ok) return r;
+      en = r;
+    }
+    return translateEnglish(arKey, en, signal);
+  }
+
+  /**
    * @param {{id:string, lang:'ar'|'en', quick?:boolean, signal?:AbortSignal}} req
    * @returns {Promise<object>} the response body, or {notFound:true}, or {aborted:true}
    */
@@ -228,7 +270,9 @@ function createService(deps) {
 
     // 2. A summary written earlier, or a remembered "the model could not do this one".
     const configured = deps.ollama.settings().model || 'auto';
-    const keyFor = function (l) { return [id, l, packet.hash, PROMPT_VERSION, configured].join('|'); };
+    // With the translator installed, Arabic is a different product (translated English) and gets its own cache keys.
+    const mt = lang === 'ar' && translatorOn();
+    const keyFor = function (l) { return [id, l, packet.hash, PROMPT_VERSION, configured].concat(l === 'ar' && mt ? ['mt'] : []).join('|'); };
     // `l` is the language the text is in, which is not always the language that was asked for (see step 5).
     const aiAnswer = function (l, r, extra) {
       return answer(id, lang, Object.assign({ mode: 'ai', text: r.text, textScript: l === 'ar' ? 'ar' : 'latin', model: r.model || null, basis: basis, sourceUrl: sourceUrl, generatedAt: r.at || null }, extra));
@@ -260,7 +304,17 @@ function createService(deps) {
       // No model right now. An Arabic reader still gets the English summary written earlier, if there is one.
       if (lang === 'ar') {
         const en = deps.cache.get(keyFor('en'));
-        if (en && typeof en.text === 'string') return aiAnswer('en', en, { cached: true });
+        if (en && typeof en.text === 'string') {
+          // The translator does not need the language model: an English summary written earlier can still become Arabic.
+          if (mt && !(excerpt && excerpt.textScript === 'ar')) {
+            if (req.quick) return excerptAnswer(null, 'wait-for-ai');
+            const arKey = keyFor('ar');
+            const done = await share(arKey, req.signal, function (signal) { return queue.run(function () { return translateEnglish(arKey, en, signal); }, signal); });
+            if (done.aborted) return { aborted: true };
+            if (done.ok) return aiAnswer('ar', done);
+          }
+          return aiAnswer('en', en, { cached: true });
+        }
       }
       return fallback((START_REASONS.includes(probe.detail) ? probe.detail : null) || PROBE_REASONS[probe.reason] || 'model-error');
     }
@@ -273,7 +327,9 @@ function createService(deps) {
     if (sourceArabic && !probe.arabicModel) return fallback('source-arabic');
     let writeLang = lang;
     let model = probe.model;
-    if (sourceArabic || lang === 'ar') { if (probe.arabicModel) model = probe.arabicModel; else writeLang = 'en'; }
+    const viaTranslator = mt && !sourceArabic;
+    if (viaTranslator) writeLang = 'ar';   // the Arabic comes from the translator; the language model only writes English
+    else if (sourceArabic || lang === 'ar') { if (probe.arabicModel) model = probe.arabicModel; else writeLang = 'en'; }
     const key = keyFor(writeLang);
     const note = writeLang === lang ? null : 'model-no-arabic';
     if (writeLang !== lang) {
@@ -289,6 +345,7 @@ function createService(deps) {
     const viaEnglish = writeLang === 'ar' && !sourceArabic;
     const outcome = await share(key, req.signal, function (signal) {
       return queue.run(function () {
+        if (viaTranslator) return generateWithTranslator(key, keyFor('en'), packet, model, signal);
         return viaEnglish ? generateArabic(key, keyFor('en'), packet, model, signal) : generate(key, packet, writeLang, model, signal);
       }, signal);
     });

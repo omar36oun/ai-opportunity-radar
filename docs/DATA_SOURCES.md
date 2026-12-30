@@ -50,6 +50,8 @@ The project may be used for personal research now and possibly commercially late
 | Google News RSS (×4) | `unverified` | The feed's own notice says it is for personal, non-commercial use in a feed reader (read 2026-12-30): treat as personal-use only |
 | Publisher feeds, Hugging Face papers, DEV (13) | `unverified` | Public feeds/listings; terms not reviewed for commercial reuse |
 
+**Local models (not data sources).** `quickmt-en-ar` (optional translator, https://huggingface.co/quickmt/quickmt-en-ar) is licensed **CC-BY-4.0**: commercial use is allowed with attribution, which the installer prints and records in `INSTALLED.json`. It runs only on this computer; no text is sent anywhere. `ctranslate2` (MIT) and `sentencepiece` (Apache-2.0) are installed from PyPI at pinned versions. The language models used through Ollama keep their own licences (Llama 3.2: Llama community licence; Qwen 2.5 3B: Qwen research licence): check them before any commercial use.
+
 Every collector without `allowed` is **personal-use-only**. This is enforced, not just documented: with `RADAR_COMMERCIAL_MODE=1` the runner makes no request to such a source and reports it as `excluded_commercial_mode`. Today that means commercial mode collects nothing, which is the honest result until terms are reviewed. The API and UI label these sources as personal-use-only.
 
 ## Important caveats

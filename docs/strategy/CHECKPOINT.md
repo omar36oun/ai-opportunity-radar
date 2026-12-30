@@ -1,6 +1,8 @@
 # Progress checkpoint
 
-Last updated: **2026-12-30 (evening)**. Read first when resuming.
+Last updated: **2026-12-30 (night)**. Read first when resuming.
+
+**2.3.0 (optional English to Arabic translator `quickmt-en-ar`):** done, tested (603 tests) and released. Arabic shown 1/16 -> 12/16 on real items, 0.3-0.6 s per translation, ~245 MB RAM. Install: `npm run setup:translator` (already installed on the owner's PC in `%LOCALAPPDATA%\AIOpportunityRadar\translator`). Code: `src/local-model/translator.js`, `tools/translator/server.py`, `src/nutshell/prompt.js` (`validateTranslation`, `tidyArabic`), `src/nutshell/service.js` (`translateEnglish`, `generateWithTranslator`). Open items: none required; ideas in README "Roadmap".
 
 ## Status - read first
 

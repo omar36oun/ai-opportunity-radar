@@ -29,6 +29,7 @@ Products keep their own path (src/adapters, product.v2). Assessments are derived
 | Add a screen or card | follow docs/DESIGN.md: unknown stays unknown, colour carries evidence only, no invented imagery |
 | Change the "In a nutshell" prompt or its checks | `src/nutshell/prompt.js`, **and bump `PROMPT_VERSION`** (remembered summaries are then not reused); add a test for the new rule |
 | Let a summary use another field of an item | the rules table in `src/nutshell/content.js` and the allow-list in `test/nutshell-isolation.test.js`. Never scores, evidence, assessments or your marks |
+| Change how Arabic summaries are translated | `src/local-model/translator.js` (process), `tools/translator/server.py` (loopback server), `validateTranslation` in `src/nutshell/prompt.js` (what makes a translation safe), `translateEnglish` in `src/nutshell/service.js`; install with `npm run setup:translator` |
 | Trust another model family for Arabic | `ARABIC_FAMILIES` in `src/nutshell/ollama.js`, only after testing it on real items |
 | Change the database shape | new step in `src/db/migrations.js` with `up`, `down`, and `losesData` if needed |
 

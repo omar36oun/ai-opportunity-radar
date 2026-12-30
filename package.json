@@ -1,6 +1,6 @@
 {
   "name": "ai-opportunity-radar",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Local-first radar for products, AI and developer tools, business problems and trends: public signals scored on the evidence behind them, with what is unknown shown openly. Arabic and English.",
   "main": "server.js",
   "private": true,
@@ -11,7 +11,8 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test",
-    "lint": "node scripts/check-syntax.js"
+    "lint": "node scripts/check-syntax.js",
+    "setup:translator": "node scripts/setup-translator.js"
   },
   "dependencies": {
     "express": "^5.2.1"
