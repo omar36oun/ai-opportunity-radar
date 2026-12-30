@@ -20,6 +20,7 @@ const { measuresOf } = require('../scoring/radar-measures');
 const { LABELS } = require('../scoring/derive-radar');
 const { readFull, writeAtomic } = require('../db/store');
 const { resolveEntities, cleanUserState } = require('./entities');
+const quality = require('../quality');
 const { DEFAULT_TOPICS, LANGS, MAX_TOPICS, cleanTopics } = require('./topics');
 
 const RADAR_CATEGORIES = Object.freeze(['ai-tech', 'business', 'market-trend']);
@@ -144,6 +145,8 @@ function createRadarApi(deps) {
   const dbFile = deps.dbFile;
   const now = deps.now;
   const runner = deps.runner || null;   // null = radar collection is switched off (tests, offline)
+  // (entity) -> { level, excerpt }: what the source wrote about it (supplied by app.js; this file does not import the nutshell feature)
+  const describe = deps.describe || function () { return { level: 'described', excerpt: null }; };
 
   /** Settings with defaults filled in. Stored values are re-validated on every read. */
   function settingsOf(raw) {
@@ -172,8 +175,26 @@ function createRadarApi(deps) {
     return s ? { weekly: s.facts.weekly, lang: s.facts.lang || 'en', growth: Number.isFinite(s.metrics.weeklyGrowth) ? s.metrics.weeklyGrowth : null } : null;
   }
 
-  function presentRow(e, ctx, withEvidence, baseline) {
+  /** One plain sentence on why the radar surfaced this: what was measured and how many independent families agree. */
+  function reasonFound(e, a) {
+    const fams = (a.families || []).length || new Set(e.signals.map(function (s) { return s.family; })).size;
+    const hl = highlights(e).slice(0, 2).map(function (h) { return h.label + ' ' + h.value; });
+    return { families: fams, kind: e.kind, measured: hl };
+  }
+
+  /** The most direct link to the original page: the first signal whose link is not a search or aggregator page. */
+  function sourceLinkOf(e) {
+    const direct = e.signals.find(function (s) { return s.url && !/^https?:\/\/news\.google\.com\//i.test(s.url); });
+    const s = direct || e.signals[0];
+    const url = (s && s.url) || e.url || null;
+    return url ? { url: url, source: (s && s.source) || null, direct: Boolean(direct) } : null;
+  }
+
+  function presentRow(e, ctx, withEvidence, baseline, duplicateOf) {
     const a = scoring.assess(e, now(), ctx);
+    const desc = describe(e);
+    const excerpt = desc.excerpt;
+    const q = quality.assess(e, { category: e.category, signals: e.signals, level: desc.level, assessment: a, nowMs: now(), duplicateOf: duplicateOf || null });
     if (!withEvidence) {
       // List rows stay small: the explanations and evidence ids are fetched with the detail view.
       delete a.evidence;
@@ -187,6 +208,8 @@ function createRadarApi(deps) {
     return {
       id: e.id, title: e.title, category: e.category, kind: e.kind, summary: e.summary, url: e.url, tags: e.tags,
       firstSeen: e.firstSeen, lastSeen: e.lastSeen, signalCount: e.signals.length,
+      quality: q, blurb: excerpt ? { text: excerpt.text, from: excerpt.from } : null, reasonFound: reasonFound(e, a),
+      sourceLink: sourceLinkOf(e),
       sources: e.signals.map(function (s) { return { source: s.source, family: s.family, url: s.url, observedAt: s.observedAt, retrievedAt: s.retrievedAt, kind: s.kind }; }),
       highlights: highlights(e), trend: trendOf(e), series: seriesOf(e), flags: flagsOf(a), diff: diffOf(e, a, baseline),
       user: e.user, assessment: a
@@ -211,7 +234,10 @@ function createRadarApi(deps) {
       if (!q.state && e.user && e.user.state === 'dismissed' && !q.includeDismissed) return false;
       if (text && !(e.title + ' ' + e.summary + ' ' + e.tags.join(' ')).toLowerCase().includes(text)) return false;
       return true;
-    }).map(function (e) { return presentRow(e, ctx, false, baseline); });
+    });
+    const dups = quality.findDuplicates(out.map(function (e) { return { id: e.id, title: e.title, url: e.url, firstSeen: e.firstSeen }; }));
+    out = out.map(function (e) { return presentRow(e, ctx, false, baseline, dups.get(e.id)); });
+    if (q.tier === 'main' || q.tier === 'review') out = out.filter(function (r) { return r.quality.tier === q.tier; });
     if (q.status) out = out.filter(function (r) { return r.assessment.status === q.status; });
     out.sort(function (a, b) {
       const x = a.assessment.rankScore === null ? -1 : a.assessment.rankScore;

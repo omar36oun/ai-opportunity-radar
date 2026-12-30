@@ -20,6 +20,9 @@ const adapters = require('./adapters/index');
 const enrichRouter = require('./engine/enrich');
 const executionPackRouter = require('./engine/execution-pack');
 const SEED_PRODUCTS = require('./data/seed-products');
+const quality = require('./quality');
+const { createLauncher } = require('./local-model/launcher');
+const { packetOfEntity, packetOfProduct, excerptOf } = require('./nutshell/content');
 const { readRaw, readFull, writeAtomic } = require('./db/store');
 const { createRadarRunner } = require('./radar/runner');
 const { createRadarApi, RADAR_CATEGORIES, flagsOf } = require('./radar/api');
@@ -108,17 +111,36 @@ function createApp(options) {
   const runAdapters = opts.runAdapters || adapters.runAllAdaptersIsolated;
   const nowFn = opts.now || Date.now;
   const radarRunner = opts.radarRunner || (opts.runAdapters ? null : createRadarRunner({ now: nowFn }));
-  const radarApi = createRadarApi({ dbFile: dbFile, now: nowFn, runner: radarRunner, isRefreshing: function () { return refreshInFlight !== null; } });
+  const radarApi = createRadarApi({ dbFile: dbFile, now: nowFn, runner: radarRunner,
+    describe: function (e) { const packet = packetOfEntity(e); return { level: packet.level, excerpt: excerptOf(packet) }; }, isRefreshing: function () { return refreshInFlight !== null; } });
 
   /**
    * Attach the evidence-based assessment to a copy of a stored entity. The assessment is
    * derived on every read (freshness depends on "now") and is never written to the database.
    * @param {boolean} [withEvidence] include the full evidence records
    */
-  function present(p, withEvidence) {
+  function present(p, withEvidence, duplicateOf) {
     const assessment = scoring.assess(p, nowFn());
     if (!withEvidence) delete assessment.evidence;
-    return Object.assign({}, p, { assessment: assessment, flags: flagsOf(assessment) });
+    return Object.assign({}, p, { assessment: assessment, flags: flagsOf(assessment) }, productView(p, assessment, duplicateOf));
+  }
+
+  /** Quality tier, dates, the source's own description and the most direct link, for one product. */
+  function productView(p, assessment, duplicateOf) {
+    const packet = packetOfProduct(p);
+    const excerpt = excerptOf(packet);
+    const q = quality.assess(p, { category: 'product', signals: p.sources || [], level: packet.level, assessment: assessment, nowMs: nowFn(), duplicateOf: duplicateOf || null });
+    const url = p.canonicalUrl || (p.sources && p.sources[0] && p.sources[0].url) || null;
+    const aggregator = /^https?:\/\/news\.google\.com\//i.test(url || '');
+    return {
+      quality: q,
+      blurb: excerpt ? { text: excerpt.text, from: excerpt.from } : null,
+      sourceLink: url ? { url: url, source: p.originSource || null, direct: !aggregator, aggregator: aggregator ? 'Google News' : null } : null
+    };
+  }
+
+  function productDuplicates(products) {
+    return quality.findDuplicates(products.map(function (p) { return { id: p.id, title: p.title, url: p.canonicalUrl || null, firstSeen: p.firstSeen }; }));
   }
 
   function loadDb() {
@@ -157,6 +179,7 @@ function createApp(options) {
     dbFile: dbFile,
     now: nowFn,
     offline: Boolean(opts.runAdapters),
+    launcher: opts.launcher || createLauncher(),
     ollama: opts.nutshell && opts.nutshell.ollama,
     intro: opts.nutshell && opts.nutshell.intro,
     find: function (id) {
@@ -169,6 +192,7 @@ function createApp(options) {
     }
   });
   app.use(nutshell.router);
+  app.locals.stopLocalModel = function () { if (nutshell.ollama && nutshell.ollama.stop) nutshell.ollama.stop(); };
 
   app.get('/api/health', function (req, res) {
     res.json({ ok: true, uptimeSeconds: Math.round(process.uptime()) });
@@ -194,7 +218,8 @@ function createApp(options) {
 
   app.get('/api/products', function (req, res) {
     const db = loadDb();
-    res.json({ lastUpdated: new Date().toISOString(), products: db.products.map(function (p) { return present(p, false); }) });
+    const dups = productDuplicates(db.products);
+    res.json({ lastUpdated: new Date().toISOString(), products: db.products.map(function (p) { return present(p, false, dups.get(p.id)); }) });
   });
 
   // Evidence-based view of every category. Rankable statuses first (by rankScore), then the rest;
@@ -208,10 +233,12 @@ function createApp(options) {
     const wantRadar = !category || RADAR_CATEGORIES.includes(category);
     let rows = [];
     if (wantProducts) {
-      rows = loadDb().products.map(function (p) {
+      const all = loadDb().products;
+      const dups = productDuplicates(all);
+      rows = all.map(function (p) {
         const a = scoring.assess(p, nowFn());
         delete a.evidence;
-        return { id: p.id, title: p.title, category: a.category, assessment: a, legacy: { id: 'product.v1', score: p.sixRules && p.sixRules.overallScore, validated: false } };
+        return Object.assign({ id: p.id, title: p.title, category: a.category, assessment: a, legacy: { id: 'product.v1', score: p.sixRules && p.sixRules.overallScore, validated: false } }, productView(p, a, dups.get(p.id)));
       });
       if (status) rows = rows.filter(function (r) { return r.assessment.status === status; });
       if (category) rows = rows.filter(function (r) { return r.category === category; });
@@ -219,6 +246,11 @@ function createApp(options) {
     if (wantRadar) {
       rows = rows.concat(radarApi.rows({ category: category, status: status, state: str(req.query.state), q: str(req.query.q), includeDismissed: req.query.includeDismissed === '1' }));
     }
+    // tier=main hides what the quality gate keeps for review; tier=review shows only that; the default shows all.
+    const tier = req.query.tier === 'main' || req.query.tier === 'review' ? req.query.tier : null;
+    const tierCounts = { main: 0, review: 0 };
+    rows.forEach(function (r) { tierCounts[r.quality.tier]++; });
+    if (tier) rows = rows.filter(function (r) { return r.quality.tier === tier; });
     rows.sort(function (a, b) {
       const x = a.assessment.rankScore === null ? -1 : a.assessment.rankScore;
       const y = b.assessment.rankScore === null ? -1 : b.assessment.rankScore;
@@ -231,6 +263,7 @@ function createApp(options) {
       ok: true,
       note: 'Statuses are evidence levels, not verdicts. "corroborated" means independent sources agree; none of them is a validated commercial opportunity.',
       count: rows.length,
+      tiers: tierCounts,
       returned: Math.min(limit, Math.max(0, rows.length - offset)),
       opportunities: rows.slice(offset, offset + limit)
     });
@@ -312,7 +345,7 @@ function createApp(options) {
       total: db.products.length,
       adapterReport: adapterResult.adapterReport,
       radar: radar,
-      products: loadDb().products.map(function (p) { return present(p, false); })
+      products: (function () { const all = loadDb().products; const d = productDuplicates(all); return all.map(function (p) { return present(p, false, d.get(p.id)); }); })()
     };
   }
   app.locals.refresh = refresh;

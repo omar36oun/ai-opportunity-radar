@@ -2,7 +2,8 @@
 /**
  * "In a nutshell": the HTTP route.
  *
- *   GET /api/v2/opportunities/:id/nutshell?lang=ar|en[&quick=1]
+ *   GET /api/v2/opportunities/:id/nutshell?lang=ar|en[&quick=1][&retry=1]
+ *   (retry=1: the reader pressed "Try again": forget remembered failures and, if needed, start the local model again)
  *
  * Read-only and cheap to call: with quick=1 it answers at once (a remembered summary, or the source's own
  * excerpt, plus `next: "wait-for-ai"` when a model is about to be asked); without it, it waits for the model.
@@ -33,7 +34,7 @@ function createRouter(service, options) {
     const ctrl = new AbortController();
     res.on('close', function () { if (!res.writableFinished) ctrl.abort(); });
     try {
-      const out = await service.get({ id: id, lang: lang, quick: req.query.quick === '1', signal: ctrl.signal });
+      const out = await service.get({ id: id, lang: lang, quick: req.query.quick === '1', retry: req.query.retry === '1', signal: ctrl.signal });
       if (ctrl.signal.aborted) return;   // the reader left: nobody is listening
       if (out.aborted) return res.status(503).json({ ok: false, error: 'Summary unavailable' });
       if (out.notFound) return res.status(404).json({ ok: false, error: 'Opportunity not found' });

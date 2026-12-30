@@ -173,7 +173,7 @@ test('which reasons offer a retry: those that can pass, not those that will not'
     const box = load();
     const o = await open(box, radarRow(), [body({ mode: 'excerpt', text: 'Some words from the source about it.', from: 'GitHub new repositories', modelReason: reason, model: null })]);
     const h = o.html();
-    const transient = ['ollama-unreachable', 'no-model-installed', 'model-timeout', 'model-error', 'recent-failure', 'busy'].indexOf(reason) !== -1;
+    const transient = ['ollama-unreachable', 'ollama-start-failed', 'no-model-installed', 'model-timeout', 'model-error', 'recent-failure', 'busy'].indexOf(reason) !== -1;
     assert.equal(/data-act="nut-retry"/.test(h), transient, reason);
     assert.ok(!/nut\.m\./.test(h), reason + ': a text exists, no raw key is shown');
   }

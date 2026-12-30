@@ -26,7 +26,7 @@
   var DEBOUNCE_MS = 250;
   var MAX_STATES = 200;
   // Reasons that may go away by themselves (Ollama started, the model finished other work): worth a "try again".
-  var TRANSIENT = { "ollama-unreachable": true, "no-model-installed": true, "model-timeout": true, "model-error": true, "recent-failure": true, busy: true };
+  var TRANSIENT = { "ollama-unreachable": true, "ollama-start-failed": true, "no-model-installed": true, "model-timeout": true, "model-error": true, "recent-failure": true, busy: true };
 
   var states = {};       // "id|lang" -> { phase: "quick" | "full" | "ready" | "failed", data, retry }
   var order = [];        // keys, oldest first, to keep the memory small
@@ -166,7 +166,7 @@
     return R.api("/api/v2/opportunities/" + encodeURIComponent(item.id) + "/nutshell?lang=" + lang() + query, { signal: ctrl ? ctrl.signal : undefined });
   }
 
-  function start(item, key, onUpdate) {
+  function start(item, key, onUpdate, isRetry) {
     var ctrl = typeof AbortController === "function" ? new AbortController() : null;
     var me = { key: key, ctrl: ctrl };
     running = me;
@@ -182,7 +182,7 @@
       if (d.next !== "wait-for-ai") { done("ready"); return null; }
       st.phase = "full";
       onUpdate(item.id);                                   // show the excerpt (or placeholder) at once
-      return call(item, "", ctrl).then(function (full) {
+      return call(item, isRetry ? "&retry=1" : "", ctrl).then(function (full) {
         if (!live()) return;
         st.data = full;
         done("ready");
@@ -216,7 +216,7 @@
     cancel();
     delete states[keyOf(item)];
     onUpdate(item.id);
-    start(item, keyOf(item), onUpdate);
+    start(item, keyOf(item), onUpdate, true);
   }
 
   /** Forget everything (the items were reloaded, so what was written may be out of date). */

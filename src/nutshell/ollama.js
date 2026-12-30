@@ -11,8 +11,15 @@
  *   RADAR_NUTSHELL_ARABIC=auto|on|off   write Arabic summaries only with a model family known to write Arabic (auto, the
  *                                  default), with any model (on), or never (off: Arabic readers get the English summary)
  *
- * Nothing is ever downloaded or installed here. If Ollama is not running, or has no model, the answer is a
- * short reason ('unreachable', 'no-model', 'disabled') and the caller falls back to the source's own excerpt.
+ *   RADAR_NUTSHELL_AUTOSTART=off   do not start Ollama when it is not running (default: start it, see below)
+ *   OLLAMA_EXE=path                the Ollama program to start (default: found in the usual install places and on PATH)
+ *
+ * Nothing is ever downloaded or installed here. If Ollama is not running, the radar starts the INSTALLED program
+ * (through the launcher app.js hands in: src/local-model/launcher.js; this file starts no process itself) and stops it
+ * again after 15 idle minutes, but only a copy it started itself, by its own process id: an Ollama that something
+ * else started is never touched.
+ * If Ollama is missing, or has no model, the answer is a short reason ('unreachable', 'no-model', 'disabled') and
+ * the caller falls back to the source's own excerpt.
  *
  * The request goes through plain fetch, not the SSRF-safe client: that client refuses loopback addresses on
  * purpose, and the local model IS a loopback address. The address comes from this machine's environment,
@@ -20,6 +27,9 @@
  */
 
 const PROBE_TIMEOUT_MS = 2500;
+const START_WAIT_MS = 20 * 1000;     // how long to wait for a freshly started Ollama to answer
+const START_RETRY_MS = 60 * 1000;    // an automatic start is not tried again within this time (a manual retry always is)
+const IDLE_STOP_MS = 15 * 60 * 1000; // a copy the radar started is stopped after this long without a request
 const GOOD_FOR_MS = 60 * 1000;       // how long "it works" is remembered
 const BAD_FOR_MS = 5 * 1000;         // how long "it is not there" is remembered (short: starting Ollama is noticed quickly)
 const COOLDOWN_MS = 30 * 1000;       // after a failed generation, go straight to the excerpt for a while
@@ -87,12 +97,29 @@ function deadline(parent, ms) {
   };
 }
 
+/** Is this address this machine? Only then may the radar start a server for it. */
+function isLoopbackUrl(url) {
+  try {
+    const h = new URL(url).hostname.replace(/^\[|\]$/g, '');
+    return h === 'localhost' || h === '127.0.0.1' || h === '::1';
+  } catch (e) { return false; }
+}
+
+
 /**
- * @param {{env?:object, fetch?:Function, now?:Function}} [options]  all replaceable in tests
+ * @param {{env?:object, fetch?:Function, now?:Function, launcher?:{find:Function, launch:Function, kill:Function}, sleep?:Function}} [options]
+ *   launcher  starts and stops the program (see src/local-model/launcher.js); without one the radar never starts Ollama
  */
 function createOllama(options) {
   const opts = options || {};
   const env = opts.env || process.env;
+  const launcher = opts.launcher || null;
+  const sleep = opts.sleep || function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  let child = null;           // the Ollama this radar started: { pid, proc }
+  let lastStartAt = 0;
+  let startFailure = null;    // 'not-installed' | 'start-failed' | null
+  let idleTimer = null;
+  let starting = null;       // a start already in progress: everyone waits for the same one
   const doFetch = opts.fetch || function (u, o) { return fetch(u, o); };
   const now = opts.now || Date.now;
   let memo = null;            // { at, ttl, key, result }
@@ -107,6 +134,70 @@ function createOllama(options) {
       enabled: !/^(off|0|false|no)$/i.test(String(env.RADAR_NUTSHELL_AI || '').trim()),
       generateTimeoutMs: timeout > 0 ? timeout : DEFAULT_GENERATE_TIMEOUT_MS
     };
+  }
+
+  // On by default for the real program (it uses the real environment). A caller that passes its own environment (tests)
+  // gets no automatic start unless it asks for one, so a test can never launch a real Ollama by accident.
+  function autostartAllowed() {
+    const v = String(env.RADAR_NUTSHELL_AUTOSTART || '').trim();
+    if (/^(on|1|true|yes)$/i.test(v)) return true;
+    if (/^(off|0|false|no)$/i.test(v)) return false;
+    return Boolean(launcher) && !opts.env;
+  }
+
+  /** Stop the copy this radar started (only that one, by its process id). */
+  function stopOwn() {
+    if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+    const c = child;
+    child = null;
+    if (!c || !c.pid) return false;
+    launcher.kill(c.pid);
+    return true;
+  }
+
+  function touchIdle() {
+    if (!child) return;
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(stopOwn, IDLE_STOP_MS);
+    if (idleTimer.unref) idleTimer.unref();
+  }
+
+  /**
+   * Start "ollama serve" when nothing answers and this machine is the target. Returns true once it answers.
+   * Sets startFailure to say why not. `force` (a reader pressed "Try again") ignores the one-minute wait.
+   */
+  async function startServer(parent, force) {
+    const s = settings();
+    startFailure = null;
+    if (!launcher || !autostartAllowed() || !isLoopbackUrl(s.baseUrl)) return false;
+    if (starting) return starting;
+    if (!force && now() - lastStartAt < START_RETRY_MS) return false;
+    if (!launcher.find()) { startFailure = 'ollama-not-installed'; return false; }
+    lastStartAt = now();
+    starting = (async function () {
+      try {
+        if (!child) {
+          let started;
+          try { started = launcher.launch(); } catch (e) { startFailure = e && e.code === 'not-installed' ? 'ollama-not-installed' : 'ollama-start-failed'; return false; }
+          const proc = started.proc;
+          if (proc && typeof proc.on === 'function') proc.on('error', function () { startFailure = 'ollama-start-failed'; child = null; });
+          child = { pid: started.pid, proc: proc };
+        }
+        const until = now() + START_WAIT_MS;
+        while (now() < until) {
+          if (parent && parent.aborted) return false;
+          try {
+            const r = await request(s.baseUrl + '/api/tags', PROBE_TIMEOUT_MS, parent);
+            if (r.ok && r.body) { touchIdle(); return true; }
+          } catch (e) { if (e && e.code === 'aborted') return false; /* not up yet */ }
+          if (startFailure) return false;
+          await sleep(500);
+        }
+        startFailure = 'ollama-start-failed';
+        return false;
+      } finally { starting = null; }
+    })();
+    return starting;
   }
 
   /** One request, answer read in full, all under one deadline that also follows the reader leaving. */
@@ -133,15 +224,25 @@ function createOllama(options) {
    * Is a model ready to write summaries? Remembered for a minute (or five seconds when the answer was no).
    * @returns {Promise<{ok:true, model:string, arabicModel:(string|null)}|{ok:false, reason:'disabled'|'unreachable'|'no-model'|'recent-failure'}>}
    */
-  async function probe(parent) {
+  async function probe(parent, o) {
     const s = settings();
+    const force = Boolean(o && o.force);
     if (!s.enabled) return { ok: false, reason: 'disabled' };
+    if (force) { memo = null; cooldown = null; }
     if (cooldown && cooldown.until > now()) return { ok: false, reason: cooldown.reason };
     const key = s.baseUrl + '|' + s.model;
     if (memo && memo.key === key && now() - memo.at < memo.ttl) return memo.result;
     let result;
     try {
-      const r = await request(s.baseUrl + '/api/tags', PROBE_TIMEOUT_MS, parent);
+      let r;
+      try {
+        r = await request(s.baseUrl + '/api/tags', PROBE_TIMEOUT_MS, parent);
+      } catch (e) {
+        if (!e || e.code !== 'unreachable') throw e;
+        // Nothing answers: start the installed Ollama (once), then ask again.
+        if (!(await startServer(parent, force))) throw e;
+        r = await request(s.baseUrl + '/api/tags', PROBE_TIMEOUT_MS, parent);
+      }
       if (!r.ok || !r.body) throw new OllamaError('unreachable');
       const models = Array.isArray(r.body.models) ? r.body.models : [];
       const model = s.model ? (models.some(function (m) { return m && sameModel(m.name, s.model); }) ? s.model : null) : pickModel(models);
@@ -153,7 +254,9 @@ function createOllama(options) {
     } catch (err) {
       if (err && err.code === 'aborted') throw err;
       result = { ok: false, reason: 'unreachable' };
+      if (startFailure) result.detail = startFailure;
     }
+    if (result.ok) touchIdle();
     memo = { at: now(), ttl: result.ok ? GOOD_FOR_MS : BAD_FOR_MS, key: key, result: result };
     return result;
   }
@@ -184,6 +287,7 @@ function createOllama(options) {
       if (typeof text !== 'string' || !text.trim()) throw new OllamaError('bad-response');
       // If the prompt filled the window, the server drops its OLDEST part, which is the rules. Never trust that answer.
       if (Number(r.body.prompt_eval_count) >= NUM_CTX - 4) throw new OllamaError('model-error', 'prompt did not fit the context window');
+      touchIdle();
       return text;
     } catch (err) {
       const e = err instanceof OllamaError ? err : new OllamaError('model-error');
@@ -196,7 +300,12 @@ function createOllama(options) {
   /** Forget what was learned about the model's health (used when the settings change, and by tests). */
   function reset() { memo = null; cooldown = null; }
 
-  return { settings: settings, probe: probe, chat: chat, reset: reset };
+  /** What the radar knows about the local model service (for the health and settings views). */
+  function status() {
+    return { autostart: autostartAllowed(), startedByRadar: Boolean(child), pid: child ? child.pid || null : null, installed: Boolean(launcher && launcher.find()), lastFailure: startFailure };
+  }
+
+  return { settings: settings, probe: probe, chat: chat, reset: reset, stop: stopOwn, status: status };
 }
 
-module.exports = { createOllama, OllamaError, pickModel, pickArabicModel, arabicCapable, sameModel, NUM_CTX };
+module.exports = { createOllama, isLoopbackUrl, OllamaError, pickModel, pickArabicModel, arabicCapable, sameModel, NUM_CTX };

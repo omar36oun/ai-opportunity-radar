@@ -11,6 +11,9 @@ const { HOST, PORT, DB_FILE } = require('./src/config');
 const { readFull } = require('./src/db/store');
 
 const app = createApp();
+// A local model the radar started itself is stopped with the radar (one that was already running is left alone).
+process.on('exit', function () { try { app.locals.stopLocalModel(); } catch (e) { /* nothing to stop */ } });
+['SIGINT', 'SIGTERM', 'SIGBREAK'].forEach(function (sig) { process.on(sig, function () { process.exit(0); }); });
 const server = app.listen(PORT, HOST, function () {
   const addr = server.address();
   console.log('AI Opportunity Radar listening on http://' + (HOST === '0.0.0.0' ? 'localhost' : HOST) + ':' + addr.port);

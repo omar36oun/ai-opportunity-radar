@@ -18,6 +18,7 @@
  *   find     (id) -> { kind: 'entity'|'product', item } | null, read-only (supplied by app.js)
  *   offline  a test app: no model and no Wikipedia unless a replacement is passed in explicitly
  *   ollama   replaces the model client; intro replaces the Wikipedia lookup (tests)
+ *   launcher starts the installed model program when it is not running (src/local-model/launcher.js, supplied by app.js)
  */
 const path = require('path');
 const { createCache } = require('./cache');
@@ -34,10 +35,10 @@ function createNutshell(options) {
   const log = options.log;
   const cache = createCache({ file: path.join(path.dirname(options.dbFile), 'nutshell-cache.json'), now: now, log: log });
   // The model's health checks use the real clock, never an injected test clock.
-  const ollama = options.ollama || createOllama(options.offline ? { env: { RADAR_NUTSHELL_AI: 'off' } } : {});
+  const ollama = options.ollama || createOllama(options.offline ? { env: { RADAR_NUTSHELL_AI: 'off' } } : { launcher: options.launcher });
   const intro = options.intro || (options.offline ? OFFLINE_INTRO : createIntro({ cache: cache, now: now }));
   const service = createService({ find: options.find, cache: cache, ollama: ollama, intro: intro, now: now });
-  return { router: createRouter(service, { log: log }), service: service, cache: cache };
+  return { router: createRouter(service, { log: log }), service: service, cache: cache, ollama: ollama };
 }
 
 module.exports = { createNutshell };

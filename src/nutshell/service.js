@@ -33,12 +33,14 @@ const MAX_QUEUE = 4;   // one summary is written at a time (a laptop CPU); a few
  * nothing to show). The screen has a text for each in both languages; test/nutshell-ui.test.js holds the two lists together.
  */
 const REASONS = Object.freeze({
-  model: Object.freeze(['disabled', 'ollama-unreachable', 'no-model-installed', 'recent-failure', 'model-timeout', 'model-error', 'invalid-output', 'model-declined', 'busy', 'short-source', 'model-no-arabic', 'source-arabic']),
+  model: Object.freeze(['disabled', 'ollama-unreachable', 'ollama-not-installed', 'ollama-start-failed', 'no-model-installed', 'recent-failure', 'model-timeout', 'model-error', 'invalid-output', 'model-declined', 'busy', 'short-source', 'model-no-arabic', 'source-arabic']),
   insufficient: Object.freeze(['title-only', 'no-description', 'intro-unavailable', 'headline-only', 'facts-only'])
 });
 
 /** Why the model could not be used, in the words of the screen's hint line. */
 const PROBE_REASONS = Object.freeze({ disabled: 'disabled', unreachable: 'ollama-unreachable', 'no-model': 'no-model-installed', 'recent-failure': 'recent-failure' });
+/** Why the radar could not start the model itself (set by the model client; anything else is ignored). */
+const START_REASONS = Object.freeze(['ollama-not-installed', 'ollama-start-failed']);
 const CHAT_REASONS = Object.freeze({ timeout: 'model-timeout', unreachable: 'ollama-unreachable', 'no-model': 'no-model-installed', 'model-error': 'model-error', 'bad-response': 'model-error' });
 
 /** One task at a time, a short waiting line, and tasks whose reader has left are dropped before they start. */
@@ -189,7 +191,8 @@ function createService(deps) {
     };
     const hit = deps.cache.get(keyFor(lang));
     if (hit && typeof hit.text === 'string') return aiAnswer(lang, hit, { cached: true });
-    if (hit && typeof hit.failed === 'string') return fallback(hit.failed);
+    // "Try again" ignores a remembered failure: the model may be running now.
+    if (hit && typeof hit.failed === 'string' && !req.retry) return fallback(hit.failed);
 
     // 3. Too short to be worth a model run (a name and a word or two): the source's own words are the answer.
     if (!packet.aiWorthy) return fallback('short-source');
@@ -197,7 +200,7 @@ function createService(deps) {
     // 4. Can a model be used at all?
     let probe;
     try {
-      probe = await deps.ollama.probe(req.signal);
+      probe = await deps.ollama.probe(req.signal, { force: Boolean(req.retry) });
     } catch (err) {
       if (err && err.code === 'aborted') return { aborted: true };
       probe = { ok: false, reason: 'unreachable' };
@@ -208,7 +211,7 @@ function createService(deps) {
         const en = deps.cache.get(keyFor('en'));
         if (en && typeof en.text === 'string') return aiAnswer('en', en, { cached: true });
       }
-      return fallback(PROBE_REASONS[probe.reason] || 'model-error');
+      return fallback((START_REASONS.includes(probe.detail) ? probe.detail : null) || PROBE_REASONS[probe.reason] || 'model-error');
     }
 
     // 5. The model and the language it writes. Arabic, to read or to write, only with a model family known to handle it
